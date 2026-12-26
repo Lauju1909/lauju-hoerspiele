@@ -127,38 +127,41 @@ jobs:
           npx cap sync android
           sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' android/app/src/main/AndroidManifest.xml || true
           # Enable background audio playback when screen turns off (WAKE_LOCK + FOREGROUND_SERVICE_MEDIA_PLAYBACK)
-          python3 -c '
-p = "android/app/src/main/AndroidManifest.xml"
-s = open(p).read()
-perms = """    <uses-permission android:name="android.permission.WAKE_LOCK" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-"""
-if "WAKE_LOCK" not in s:
-    s = s.replace("<application", perms + "    <application", 1)
-    open(p, "w").write(s)
-'
+          python3 - <<'PYEOF'
+          p = "android/app/src/main/AndroidManifest.xml"
+          s = open(p).read()
+          perms = (
+              '    <uses-permission android:name="android.permission.WAKE_LOCK" />\n'
+              '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n'
+              '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n'
+          )
+          if "WAKE_LOCK" not in s:
+              s = s.replace("<application", perms + "    <application", 1)
+              open(p, "w").write(s)
+          PYEOF
           # Keep WebView media playback running when screen turns off
-          python3 -c '
-import glob
-for ma in glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True):
-    code = open(ma).read()
-    if "onPause()" not in code:
-        patch = """    @Override
-    public void onPause() {
-        super.onPause();
-        if (this.bridge != null && this.bridge.getWebView() != null) {
-            this.bridge.getWebView().onResume();
-            this.bridge.getWebView().resumeTimers();
-        }
-    }
-}"""
-        code = code.rstrip()
-        if code.endswith("}"):
-            code = code[:-1] + "\n" + patch + "\n"
-            open(ma, "w").write(code)
-            print("Patched background playback in", ma)
-'
+          python3 - <<'PYEOF'
+          import glob
+          for ma in glob.glob("android/app/src/main/java/**/MainActivity.java", recursive=True):
+              code = open(ma).read()
+              if "onPause()" not in code:
+                  patch = (
+                      "    @Override\n"
+                      "    public void onPause() {\n"
+                      "        super.onPause();\n"
+                      "        if (this.bridge != null && this.bridge.getWebView() != null) {\n"
+                      "            this.bridge.getWebView().onResume();\n"
+                      "            this.bridge.getWebView().resumeTimers();\n"
+                      "        }\n"
+                      "    }\n"
+                      "}"
+                  )
+                  code = code.rstrip()
+                  if code.endswith("}"):
+                      code = code[:-1] + "\n" + patch + "\n"
+                      open(ma, "w").write(code)
+                      print("Patched background playback in", ma)
+          PYEOF
           CUR_CODE=$(jq -r '.versionCode' ../version.json)
           sed -i -E "s/versionCode [0-9]+/versionCode $CUR_CODE/" android/app/build.gradle
           sed -i -E "s/versionName \"[^\"]+\"/versionName \"${{ needs.prepare.outputs.version }}\"/" android/app/build.gradle
