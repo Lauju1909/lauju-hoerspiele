@@ -356,7 +356,7 @@
     playerSection.hidden = false;
     const pimg = document.getElementById("player-cover");
     if (pimg && ep.cover_url) { pimg.src = ep.cover_url; pimg.alt = "Titelbild zu " + ep.title; pimg.hidden = false; }
-    document.getElementById("player-title").textContent = (ep.series ? ep.series + " – " : "") + ep.title;
+    document.getElementById("player-title").textContent = ep.title;
     document.getElementById("player-subtitle").textContent = "Laufzeit: " + (ep.duration_text || "—") + " · Technik-Test von Lauju";
     document.getElementById("player-ai-note").textContent = ep.ai_disclosure || "";
     document.getElementById("player-credits").textContent = ep.credits || "";
@@ -448,7 +448,7 @@
         card.appendChild(im);
       }
       const h3 = document.createElement("h3");
-      h3.textContent = (ep.series ? ep.series + " – " : "") + ep.title;
+      h3.textContent = ep.title;
       const desc = document.createElement("p");
       desc.textContent = ep.description || "";
       const meta = document.createElement("p");
