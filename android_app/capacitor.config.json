@@ -1,0 +1,8 @@
+{
+  "appId": "de.lauri.laujuhoerspiele",
+  "appName": "Lauju Hörspiele",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}

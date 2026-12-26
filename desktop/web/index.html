@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="de" data-theme="dark" data-font="normal">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Lauju Hörspiele – Technik-Test</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="skip-links" aria-label="Sprunglinks">
+    <a href="#test-hinweis">Zum Technik-Test-Hinweis springen</a>
+    <a href="#episoden">Zur Hörspiel-Liste springen</a>
+    <a href="#player-section">Zum Player springen</a>
+  </nav>
+
+  <header class="app-header">
+    <div class="container header-row">
+      <div>
+        <span class="badge">Technik-Test · Experiment</span>
+        <h1>Lauju Hörspiele</h1>
+        <p class="subtitle">Barrierefreie Hörspiel-App von Lauju</p>
+      </div>
+      <div class="a11y-controls" role="region" aria-label="Ansicht und Barrierefreiheit">
+        <button type="button" class="btn-small" data-set-font="normal" aria-pressed="true">Normal</button>
+        <button type="button" class="btn-small" data-set-font="large" aria-pressed="false">Groß</button>
+        <button type="button" class="btn-small" data-set-font="xlarge" aria-pressed="false">Sehr groß</button>
+        <button type="button" class="btn-small" id="btn-theme" aria-pressed="false">Heller Kontrast</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <section id="test-hinweis" class="card notice-box" role="note" aria-labelledby="notice-title">
+      <h2 id="notice-title">Hinweis: Experiment &amp; Technik-Test</h2>
+      <p id="notice-text">
+        Alle Hörspiele in der App <strong>„Lauju Hörspiele“</strong> sind reine <strong>Technik-Tests von Lauju</strong>, um auszuprobieren, was heute technisch mit modernen KI-Stimmen, Orchester-Musik, Stereo-Sounddesign und barrierefreier Software möglich ist.
+      </p>
+    </section>
+
+    <div id="live-status" class="sr-status" aria-live="polite"></div>
+
+    <section id="update-banner" class="card update-box" hidden role="status" aria-live="polite">
+      <h2>Neue App-Version verfügbar!</h2>
+      <p id="update-text"></p>
+      <a id="update-link" href="#" target="_blank" rel="noopener noreferrer" class="btn-primary">Update herunterladen</a>
+    </section>
+
+    <section id="episoden" class="card" aria-labelledby="ep-heading">
+      <div class="section-head">
+        <h2 id="ep-heading">Verfügbare Hörspiele</h2>
+        <button type="button" id="btn-refresh" class="btn-small">Aktualisieren</button>
+      </div>
+      <div id="episode-list" class="episode-list" role="list"></div>
+    </section>
+
+    <section id="player-section" class="card player-card" aria-labelledby="player-title" hidden>
+      <h2 id="player-title">Hörspiel-Player</h2>
+      <p id="player-subtitle" class="muted"></p>
+      <audio id="audio-player" controls preload="metadata"></audio>
+
+      <div class="controls-row" role="group" aria-label="Wiedergabe-Steuerung">
+        <button type="button" id="btn-play" class="btn-primary">Abspielen</button>
+        <button type="button" id="btn-back" class="btn-secondary">-15 Sekunden</button>
+        <button type="button" id="btn-fwd" class="btn-secondary">+15 Sekunden</button>
+        <label class="speed-wrap" for="speed-select">Tempo:
+          <select id="speed-select">
+            <option value="0.85">0,85x</option>
+            <option value="1" selected>1,0x</option>
+            <option value="1.25">1,25x</option>
+            <option value="1.5">1,5x</option>
+          </select>
+        </label>
+        <a id="btn-download" href="#" download class="btn-secondary">MP3 speichern</a>
+      </div>
+
+      <h3>Kapitel direkt anspringen</h3>
+      <ol id="chapter-list" class="chapter-list"></ol>
+
+      <div class="credits-box">
+        <h3>KI-Hinweis (EU AI Act Art. 50) &amp; Credits</h3>
+        <p id="player-ai-note"></p>
+        <p id="player-credits" class="muted"></p>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="links-heading">
+      <h2 id="links-heading">Webseite &amp; Podcast-RSS</h2>
+      <p>Alle Folgen, vollständige barrierefreie Skripte und Downloads gibt es auch auf der offiziellen Webseite von Lauju:</p>
+      <div class="controls-row">
+        <a href="https://lauju1909.github.io/sternenarche-astraea/" target="_blank" rel="noopener noreferrer" class="btn-secondary">Webseite öffnen</a>
+        <a href="https://lauju1909.github.io/sternenarche-astraea/feed.xml" target="_blank" rel="noopener noreferrer" class="btn-secondary">Podcast-RSS-Feed</a>
+      </div>
+      <p class="muted" id="app-version-label"></p>
+    </section>
+  </main>
+
+  <script src="updater.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
