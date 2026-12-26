@@ -1,35 +1,280 @@
 (function () {
   const CATALOG_URL = "https://lauju1909.github.io/sternenarche-astraea/episodes.json";
-
   const FALLBACK_CATALOG = {
-    app_name: "Lauju Hörspiele",
-    artist: "Lauju",
-    test_notice: "Hinweis (Technik-Test): Alle Hörspiele in dieser App und auf dieser Webseite sind experimentelle Tests von Lauju, um auszuprobieren, was heute technisch mit modernen KI-Stimmen, Musik und Sounddesign möglich ist.",
-    episodes: [
-      {
-        id: "sternenarche-astraea-s01e01",
-        series: "Sternenarche Asträa",
-        episode_number: 1,
-        title: "Folge 1: Die Nacht der tausend Sonnen",
-        description: "Nach tausend Sonnenjahren Krieg gegen die stählerne Chrom-Legion schöpfen die zwölf vereinigten Welten Hoffnung auf Frieden. Doch am Eisnebel von Karon wartet ein gewaltiger Hinterhalt.",
-        duration_text: "13:26",
-        audio_url: "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge1.mp3",
-        ai_disclosure: "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Flash TTS) sowie die Titelmelodie (Suno Pro Plan, Lauju) wurden mit KI erzeugt.",
-        credits: "Produktion: Lauju | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0) | SFX: CC0 / Public Domain & eigene Analog-Synthese",
-        chapters: [
-          { title: "Prolog & Vorspann – Die Zwölf Welten", start_sec: 0 },
-          { title: "Szene 1 – Aufklärungs-Patrouille am Eisnebel von Karon", start_sec: 64 },
-          { title: "Szene 2 – Kommandobrücke der Asträa: Verrat am Friedensgipfel", start_sec: 151 },
-          { title: "Szene 3 – Alarmstart vom Hangardeck", start_sec: 277 },
-          { title: "Szene 4 – An Bord des feindlichen Basisschiffs Obsidian Eins", start_sec: 337 },
-          { title: "Szene 5 – Die große Raumschlacht im Asteroidenfeld", start_sec: 440 },
-          { title: "Szene 6 – Triebwerksschaden & Notlandung unter Beschuss", start_sec: 506 },
-          { title: "Szene 7 – Stille im All & Kurs auf die dreizehnte Welt", start_sec: 582 },
-          { title: "Abspann, KI-Hinweis & Lizenz-Credits", start_sec: 722 }
-        ]
-      }
-    ]
-  };
+  "app_name": "Lauju Hörspiele",
+  "artist": "Lauju",
+  "season": "Staffel 1 (Komplett – Folgen 1 bis 5)",
+  "test_notice": "Hinweis (Technik-Test): Alle 5 Hörspiel-Folgen in dieser App und auf dieser Webseite sind experimentelle Tests von Lauju, um auszuprobieren, was heute technisch mit modernen KI-Stimmen, Orchester-Filmmusik und 3D-Kino-Sounddesign möglich ist.",
+  "website": "https://lauju1909.github.io/sternenarche-astraea/",
+  "rss_feed": "https://lauju1909.github.io/sternenarche-astraea/feed.xml",
+  "episodes": [
+    {
+      "id": "sternenarche-astraea-s01e01",
+      "series": "Sternenarche Asträa",
+      "episode_number": 1,
+      "title": "Folge 1: Die Nacht der tausend Sonnen",
+      "description": "Nach tausend Sonnenjahren Krieg gegen die stählerne Chrom-Legion schöpfen die zwölf vereinigten Welten Hoffnung auf Frieden. Doch am Eisnebel von Karon wartet ein gewaltiger Hinterhalt – und das Überleben der letzten Menschen liegt allein in den Händen der Sternenarche Asträa.",
+      "duration_sec": 822,
+      "duration_text": "13:42",
+      "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge1.mp3",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "bytes": 19733328,
+      "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
+      "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Starfire, Escape Velocity, Machina und Where Stars Fall, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
+      "chapters": [
+        {
+          "title": "Prolog & Vorspann – Die Zwölf Welten",
+          "start_sec": 0,
+          "dur_sec": 66.36
+        },
+        {
+          "title": "Szene 1 – Aufklärungs-Patrouille am Eisnebel von Karon",
+          "start_sec": 65,
+          "dur_sec": 91.23
+        },
+        {
+          "title": "Szene 2 – Kommandobrücke der Asträa: Verrat am Friedensgipfel",
+          "start_sec": 154,
+          "dur_sec": 130.71
+        },
+        {
+          "title": "Szene 3 – Alarmstart vom Hangardeck",
+          "start_sec": 284,
+          "dur_sec": 62.9
+        },
+        {
+          "title": "Szene 4 – An Bord des feindlichen Basisschiffs Obsidian Eins",
+          "start_sec": 345,
+          "dur_sec": 108.92
+        },
+        {
+          "title": "Szene 5 – Die große Raumschlacht im Asteroidenfeld",
+          "start_sec": 452,
+          "dur_sec": 68.86
+        },
+        {
+          "title": "Szene 6 – Triebwerksschaden & Notlandung unter Beschuss",
+          "start_sec": 519,
+          "dur_sec": 79.74
+        },
+        {
+          "title": "Szene 7 – Stille im All & Kurs auf die dreizehnte Welt",
+          "start_sec": 598,
+          "dur_sec": 143.1
+        },
+        {
+          "title": "Abspann, KI-Hinweis & Lizenz-Credits (Suno Pro & CC-BY 4.0)",
+          "start_sec": 739,
+          "dur_sec": 83.13
+        }
+      ]
+    },
+    {
+      "id": "sternenarche-astraea-s01e02",
+      "series": "Sternenarche Asträa",
+      "episode_number": 2,
+      "title": "Folge 2: Im Schatten des Eisplaneten",
+      "description": "Wasser und Treibstoff der Flotte reichen nur noch für 48 Stunden. Auf dem sturmumtosten Eismond Borealis stößt das Landungsteam in blauen Eishöhlen auf ein uraltes Wrack des dreizehnten Stammes – und gerät in einen tödlichen Hinterhalt der Chrom-Legion.",
+      "duration_sec": 586,
+      "duration_text": "09:46",
+      "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge2.mp3",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "bytes": 14077712,
+      "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
+      "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Decoherence, Machina, Escape Velocity, Omega und Solace, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
+      "chapters": [
+        {
+          "title": "Prolog & Vorspann – Durst zwischen den Sternen",
+          "start_sec": 0,
+          "dur_sec": 51.14
+        },
+        {
+          "title": "Szene 1 – Wassernot auf der Flotte & Entdeckung von Borealis",
+          "start_sec": 50,
+          "dur_sec": 87.55
+        },
+        {
+          "title": "Szene 2 – Landung im Ionensturm von Borealis",
+          "start_sec": 135,
+          "dur_sec": 68.74
+        },
+        {
+          "title": "Szene 3 – Die blauen Eishöhlen & das uralte Wrack",
+          "start_sec": 203,
+          "dur_sec": 84.83
+        },
+        {
+          "title": "Szene 4 – Hinterhalt im ewigen Eis",
+          "start_sec": 286,
+          "dur_sec": 72.07
+        },
+        {
+          "title": "Szene 5 – Verfolgungsjagd durch den Eiskanyon",
+          "start_sec": 356,
+          "dur_sec": 74.84
+        },
+        {
+          "title": "Szene 6 – Die Spur des dreizehnten Stammes",
+          "start_sec": 430,
+          "dur_sec": 83.19
+        },
+        {
+          "title": "Abspann, KI-Hinweis & Lizenz-Credits",
+          "start_sec": 511,
+          "dur_sec": 75.34
+        }
+      ]
+    },
+    {
+      "id": "sternenarche-astraea-s01e03",
+      "series": "Sternenarche Asträa",
+      "episode_number": 3,
+      "title": "Folge 3: Der Verräter an Bord",
+      "description": "Nach jedem Hyperraumsprung taucht der Feind sofort wieder auf. Leutnant Lindholm ortet einen geheimen Peilsender an Bord des Zivilschiffs Kassiopeia – es beginnt eine gnadenlose Verfolgungsjagd durch stählerne Wartungsschächte bis zum kritischen Druckverlust im Vakuum.",
+      "duration_sec": 477,
+      "duration_text": "07:57",
+      "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge3.mp3",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "bytes": 11453340,
+      "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
+      "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Decoherence, Machina, Escape Velocity, Omega und Solace, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
+      "chapters": [
+        {
+          "title": "Prolog & Vorspann – Ein Schatten in der Flotte",
+          "start_sec": 0,
+          "dur_sec": 47.0
+        },
+        {
+          "title": "Szene 1 – Ein geheimer Peilsender in der Zivilflotte",
+          "start_sec": 45,
+          "dur_sec": 66.45
+        },
+        {
+          "title": "Szene 2 – Undercover an Bord des Passagierliners Kassiopeia",
+          "start_sec": 110,
+          "dur_sec": 59.27
+        },
+        {
+          "title": "Szene 3 – Verfolgungsjagd im stählernen Wartungsschacht",
+          "start_sec": 168,
+          "dur_sec": 60.09
+        },
+        {
+          "title": "Szene 4 – Druckverlust! Kampf gegen das Vakuum",
+          "start_sec": 226,
+          "dur_sec": 81.55
+        },
+        {
+          "title": "Szene 5 – Das Verhör & die Spur zum Tempel der Alten",
+          "start_sec": 306,
+          "dur_sec": 101.91
+        },
+        {
+          "title": "Abspann, KI-Hinweis & Lizenz-Credits",
+          "start_sec": 407,
+          "dur_sec": 70.48
+        }
+      ]
+    },
+    {
+      "id": "sternenarche-astraea-s01e04",
+      "series": "Sternenarche Asträa",
+      "episode_number": 4,
+      "title": "Folge 4: Das Vermächtnis der Alten",
+      "description": "Am Rande eines sterbenden Roten Riesen kreist die uralte Tempel-Station des dreizehnten Stammes. Während ein goldenes Hologramm endlich den exakten Weg zur Erde enthüllt, springt Obsidian Eins direkt vor das Dock und eröffnet das Vernichtungsfeuer.",
+      "duration_sec": 449,
+      "duration_text": "07:29",
+      "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge4.mp3",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "bytes": 10786909,
+      "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
+      "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Decoherence, Starfire, Machina und Escape Velocity, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
+      "chapters": [
+        {
+          "title": "Prolog & Vorspann – Der sterbende Rote Riese",
+          "start_sec": 0,
+          "dur_sec": 53.65
+        },
+        {
+          "title": "Szene 1 – Anflug auf die uralte Tempel-Station",
+          "start_sec": 52,
+          "dur_sec": 56.51
+        },
+        {
+          "title": "Szene 2 – In der Halle der dreizehn Sterne",
+          "start_sec": 107,
+          "dur_sec": 107.12
+        },
+        {
+          "title": "Szene 3 – Ankunft von Obsidian Eins & Beschuss der Station",
+          "start_sec": 212,
+          "dur_sec": 61.81
+        },
+        {
+          "title": "Szene 4 – Einsturz der Tempel-Station & verzweifelter Durchbruch",
+          "start_sec": 273,
+          "dur_sec": 107.27
+        },
+        {
+          "title": "Abspann, KI-Hinweis & Lizenz-Credits",
+          "start_sec": 378,
+          "dur_sec": 71.01
+        }
+      ]
+    },
+    {
+      "id": "sternenarche-astraea-s01e05",
+      "series": "Sternenarche Asträa",
+      "episode_number": 5,
+      "title": "Folge 5: Horizont Erde (Staffelfinale)",
+      "description": "Das große Finale der ersten Staffel: Vor dem goldglühenden Nebel der Morgenröte stellt sich die Sternenarche Asträa der Entscheidungsschlacht gegen Obsidian Eins – mit Enterkampf auf dem Hangardeck, dem Untergang des Feindes und dem ersten Sonnenaufgang über der blauen Welt Erde.",
+      "duration_sec": 518,
+      "duration_text": "08:38",
+      "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge5.mp3",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "bytes": 12438253,
+      "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
+      "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Omega, Escape Velocity, Machina, Where Stars Fall und Solace, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
+      "chapters": [
+        {
+          "title": "Prolog & Vorspann – Das Tor zur Morgenröte",
+          "start_sec": 0,
+          "dur_sec": 58.43
+        },
+        {
+          "title": "Szene 1 – Die Entscheidungsschlacht am Nebel der Morgenröte",
+          "start_sec": 57,
+          "dur_sec": 80.97
+        },
+        {
+          "title": "Szene 2 – Enterkampf auf dem Hangardeck der Asträa",
+          "start_sec": 136,
+          "dur_sec": 68.09
+        },
+        {
+          "title": "Szene 3 – Der Untergang von Obsidian Eins",
+          "start_sec": 203,
+          "dur_sec": 71.33
+        },
+        {
+          "title": "Szene 4 – Sprung ins Sonnensystem & Sonnenaufgang über der Erde",
+          "start_sec": 272,
+          "dur_sec": 78.57
+        },
+        {
+          "title": "Epilog – Ein neuer Morgen auf der blauen Welt",
+          "start_sec": 349,
+          "dur_sec": 78.15
+        },
+        {
+          "title": "Großer Staffel-Abspann, KI-Hinweis & Lizenz-Credits",
+          "start_sec": 426,
+          "dur_sec": 92.25
+        }
+      ]
+    }
+  ]
+};
 
   const html = document.documentElement;
   const statusEl = document.getElementById("live-status");
@@ -39,20 +284,21 @@
   const btnPlay = document.getElementById("btn-play");
   const btnBack = document.getElementById("btn-back");
   const btnFwd = document.getElementById("btn-fwd");
+  const btnPrevEp = document.getElementById("btn-prev-ep");
+  const btnNextEp = document.getElementById("btn-next-ep");
   const speedSelect = document.getElementById("speed-select");
   const btnDownload = document.getElementById("btn-download");
   const chapterList = document.getElementById("chapter-list");
 
-  function announce(msg) {
-    if (statusEl) statusEl.textContent = msg;
-  }
+  let currentEpisodes = [];
+  let currentIndex = -1;
 
+  function announce(msg) { if (statusEl) statusEl.textContent = msg; }
   function fmtTime(sec) {
     const s = Math.max(0, Math.floor(sec));
     return String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
   }
 
-  // Accessibility controls
   document.querySelectorAll("[data-set-font]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const sz = btn.getAttribute("data-set-font");
@@ -79,8 +325,10 @@
     if (localStorage.getItem("lh_theme") === "light" && themeBtn) themeBtn.click();
   } catch (_) {}
 
-  function openAndPlayEpisode(ep, autoplay) {
-    if (!playerSection || !audio) return;
+  function openAndPlayEpisode(idx, autoplay) {
+    const ep = currentEpisodes[idx];
+    if (!ep || !playerSection || !audio) return;
+    currentIndex = idx;
     playerSection.hidden = false;
     document.getElementById("player-title").textContent = (ep.series ? ep.series + " – " : "") + ep.title;
     document.getElementById("player-subtitle").textContent = "Laufzeit: " + (ep.duration_text || "—") + " · Technik-Test von Lauju";
@@ -90,6 +338,8 @@
       btnDownload.href = ep.audio_url;
       btnDownload.setAttribute("download", (ep.id || "hoerspiel") + ".mp3");
     }
+    if (btnPrevEp) btnPrevEp.disabled = (idx <= 0);
+    if (btnNextEp) btnNextEp.disabled = (idx >= currentEpisodes.length - 1);
 
     if (audio.src !== ep.audio_url) {
       audio.src = ep.audio_url;
@@ -132,12 +382,12 @@
     if (noticeEl && cat.test_notice) noticeEl.textContent = cat.test_notice;
     if (!listEl) return;
     listEl.innerHTML = "";
-    const eps = Array.isArray(cat.episodes) ? cat.episodes : [];
-    if (!eps.length) {
+    currentEpisodes = Array.isArray(cat.episodes) ? cat.episodes : [];
+    if (!currentEpisodes.length) {
       listEl.textContent = "Noch keine Hörspiele im Katalog gefunden.";
       return;
     }
-    eps.forEach((ep) => {
+    currentEpisodes.forEach((ep, idx) => {
       const card = document.createElement("article");
       card.className = "episode-card";
       card.setAttribute("role", "listitem");
@@ -155,8 +405,8 @@
       const playBtn = document.createElement("button");
       playBtn.type = "button";
       playBtn.className = "btn-primary";
-      playBtn.textContent = "Wiedergabe starten";
-      playBtn.addEventListener("click", () => openAndPlayEpisode(ep, true));
+      playBtn.textContent = "Folge " + (ep.episode_number || (idx + 1)) + " abspielen";
+      playBtn.addEventListener("click", () => openAndPlayEpisode(idx, true));
       row.appendChild(playBtn);
 
       card.appendChild(h3);
@@ -168,16 +418,16 @@
   }
 
   async function loadCatalog() {
-    announce("Lade Hörspiel-Katalog...");
+    announce("Lade alle Hörspiel-Folgen...");
     try {
       const res = await fetch(CATALOG_URL + "?t=" + Date.now(), { cache: "no-store" });
       if (!res.ok) throw new Error("HTTP " + res.status);
       const data = await res.json();
       renderCatalog(data);
-      announce("Katalog aktualisiert (" + (data.episodes || []).length + " Hörspiel(e)).");
+      announce("Katalog aktualisiert (" + currentEpisodes.length + " Folgen verfügbar).");
     } catch (_) {
       renderCatalog(FALLBACK_CATALOG);
-      announce("Offline-Katalog geladen.");
+      announce("Eingebauter Katalog geladen (" + currentEpisodes.length + " Folgen).");
     }
   }
 
@@ -185,14 +435,21 @@
     btnPlay.addEventListener("click", () => { audio.paused ? audio.play().catch(() => {}) : audio.pause(); });
     audio.addEventListener("play", () => { btnPlay.textContent = "Pause"; announce("Wiedergabe läuft."); });
     audio.addEventListener("pause", () => { btnPlay.textContent = "Abspielen"; announce("Pausiert bei " + fmtTime(audio.currentTime)); });
+    audio.addEventListener("ended", () => {
+      if (currentIndex >= 0 && currentIndex < currentEpisodes.length - 1) {
+        openAndPlayEpisode(currentIndex + 1, true);
+      }
+    });
   }
   if (audio && btnBack) btnBack.addEventListener("click", () => { audio.currentTime = Math.max(0, audio.currentTime - 15); announce("15 Sekunden zurück: " + fmtTime(audio.currentTime)); });
   if (audio && btnFwd) btnFwd.addEventListener("click", () => { audio.currentTime = Math.min(audio.duration || audio.currentTime + 15, audio.currentTime + 15); announce("15 Sekunden vor: " + fmtTime(audio.currentTime)); });
+  if (btnPrevEp) btnPrevEp.addEventListener("click", () => { if (currentIndex > 0) openAndPlayEpisode(currentIndex - 1, true); });
+  if (btnNextEp) btnNextEp.addEventListener("click", () => { if (currentIndex < currentEpisodes.length - 1) openAndPlayEpisode(currentIndex + 1, true); });
   if (audio && speedSelect) speedSelect.addEventListener("change", () => { audio.playbackRate = parseFloat(speedSelect.value) || 1.0; announce("Tempo: " + speedSelect.value + "x"); });
 
   const refBtn = document.getElementById("btn-refresh");
   if (refBtn) refBtn.addEventListener("click", loadCatalog);
 
   loadCatalog();
-  if (typeof checkAppUpdate === "function") checkAppUpdate();
+  if (typeof checkAppUpdate === "function") checkAppUpdate(false);
 })();

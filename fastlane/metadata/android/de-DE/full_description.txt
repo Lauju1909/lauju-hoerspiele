@@ -1,0 +1,11 @@
+Lauju Hörspiele ist eine 100 % kostenlose, barrierefreie Hörspiel-App von Lauju (optimiert für TalkBack und NVDA).
+
+Hinweis (Experiment & Technik-Test):
+Alle 5 Folgen von Sternenarche Asträa (Staffel 1 komplett, über 47 Minuten Spielzeit) sind experimentelle Technik-Tests von Lauju, um auszuprobieren, was heute mit KI-Stimmen, Orchester-Filmmusik und 3D-Kino-Sounddesign möglich ist.
+
+Funktionen:
+- Alle 5 Folgen komplett enthalten (Folge 1 bis Staffelfinale Folge 5)
+- Direkter Start ohne Anmeldung mit Abspielen/Pause, -15s/+15s, Tempo & Kapitel-Sprüngen
+- Lädt neue Folgen automatisch live nach
+- Eingebaute Update-Prüfung & automatische Updates über F-Droid / Neo Store
+- Hoher Kontrast, Schriftgrößen-Umschalter & vollständige EU-AI-Act-Transparenz
