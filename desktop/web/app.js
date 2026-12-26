@@ -306,6 +306,10 @@
   let activeSeason = "all";
   let skipStepSec = 15;
   let lastSavedSec = -1;
+  let autoNextEnabled = true;
+  let offlineUrls = new Set();
+  let activeBlobUrl = null;
+  const OFFLINE_CACHE = "lauju-offline-v1";
 
   try {
     const savedSeries = localStorage.getItem("lh_series");
@@ -314,7 +318,131 @@
     if (savedSeason) activeSeason = savedSeason;
     const savedSkip = parseInt(localStorage.getItem("lh_skip_step") || "15", 10);
     if (!isNaN(savedSkip) && savedSkip >= 5) skipStepSec = savedSkip;
+    const savedAuto = localStorage.getItem("lh_auto_next");
+    if (savedAuto === "false") autoNextEnabled = false;
   } catch (_) {}
+
+  const btnAutoNext = document.getElementById("btn-autoplay-toggle");
+  const btnPlaySeason = document.getElementById("btn-play-season");
+  const btnOfflineSeason = document.getElementById("btn-offline-season");
+  const btnOfflineCurrent = document.getElementById("btn-offline-current");
+  const btnClearOffline = document.getElementById("btn-clear-offline");
+  const offlineStatusEl = document.getElementById("offline-status");
+
+  function updateAutoNextBtn() {
+    if (!btnAutoNext) return;
+    btnAutoNext.setAttribute("aria-pressed", String(autoNextEnabled));
+    btnAutoNext.textContent = "Nächste Folge & nächste Staffel: " + (autoNextEnabled ? "An" : "Aus");
+  }
+  updateAutoNextBtn();
+  if (btnAutoNext) {
+    btnAutoNext.addEventListener("click", () => {
+      autoNextEnabled = !autoNextEnabled;
+      try { localStorage.setItem("lh_auto_next", String(autoNextEnabled)); } catch (_) {}
+      updateAutoNextBtn();
+      announce("Automatisches Weiterspielen (Folge und Staffel): " + (autoNextEnabled ? "Eingeschaltet" : "Ausgeschaltet"));
+    });
+  }
+
+  async function refreshOfflineList() {
+    offlineUrls = new Set();
+    if ("caches" in window) {
+      try {
+        const cache = await caches.open(OFFLINE_CACHE);
+        const keys = await cache.keys();
+        keys.forEach((req) => offlineUrls.add(req.url));
+      } catch (_) {}
+    }
+    if (offlineStatusEl) offlineStatusEl.textContent = "Offline gespeichert: " + offlineUrls.size + " Folgen";
+    const curEp = currentEpisodes[currentIndex];
+    if (btnOfflineCurrent && curEp) {
+      btnOfflineCurrent.textContent = offlineUrls.has(curEp.audio_url) ? "Offline gespeichert (Löschen)" : "Offline speichern";
+    }
+  }
+
+  async function toggleOfflineEpisode(ep) {
+    if (!ep || !ep.audio_url) return;
+    if (!("caches" in window)) {
+      announce("Offline-Speicher wird von diesem Browser nicht unterstützt. Nutze stattdessen MP3 speichern.");
+      return;
+    }
+    try {
+      const cache = await caches.open(OFFLINE_CACHE);
+      if (offlineUrls.has(ep.audio_url)) {
+        await cache.delete(ep.audio_url);
+        await refreshOfflineList();
+        applyFiltersAndRender(false);
+        announce("Aus Offline-Speicher entfernt: " + ep.title);
+      } else {
+        announce("Lade für Offline-Nutzung herunter: " + ep.title + " ...");
+        const resp = await fetch(ep.audio_url);
+        if (!resp.ok) throw new Error("HTTP " + resp.status);
+        await cache.put(ep.audio_url, resp.clone());
+        await refreshOfflineList();
+        applyFiltersAndRender(false);
+        announce("Offline gespeichert: " + ep.title);
+      }
+    } catch (e) {
+      announce("Offline-Speichern fehlgeschlagen: " + (e.message || "Bitte Internet prüfen."));
+    }
+  }
+
+  async function resolvePlayableUrl(url) {
+    if (activeBlobUrl) {
+      try { URL.revokeObjectURL(activeBlobUrl); } catch (_) {}
+      activeBlobUrl = null;
+    }
+    if ("caches" in window) {
+      try {
+        const cache = await caches.open(OFFLINE_CACHE);
+        const match = await cache.match(url);
+        if (match) {
+          const blob = await match.blob();
+          activeBlobUrl = URL.createObjectURL(blob);
+          return { src: activeBlobUrl, isOffline: true };
+        }
+      } catch (_) {}
+    }
+    return { src: url, isOffline: false };
+  }
+
+  if (btnClearOffline) {
+    btnClearOffline.addEventListener("click", async () => {
+      if ("caches" in window) {
+        try { await caches.delete(OFFLINE_CACHE); } catch (_) {}
+      }
+      await refreshOfflineList();
+      applyFiltersAndRender(false);
+      announce("Alle Offline-Folgen wurden gelöscht.");
+    });
+  }
+  if (btnOfflineCurrent) {
+    btnOfflineCurrent.addEventListener("click", () => {
+      const ep = currentEpisodes[currentIndex];
+      if (ep) toggleOfflineEpisode(ep);
+    });
+  }
+  if (btnPlaySeason) {
+    btnPlaySeason.addEventListener("click", () => {
+      if (!currentEpisodes.length) { announce("Keine Folgen in dieser Auswahl."); return; }
+      autoNextEnabled = true;
+      updateAutoNextBtn();
+      openAndPlayEpisode(0, true);
+      announce("Starte ganze Staffel: " + currentEpisodes[0].title);
+    });
+  }
+  if (btnOfflineSeason) {
+    btnOfflineSeason.addEventListener("click", async () => {
+      if (!currentEpisodes.length) { announce("Keine Folgen in dieser Auswahl."); return; }
+      announce("Speichere " + currentEpisodes.length + " Folgen offline...");
+      for (const ep of currentEpisodes) {
+        if (!offlineUrls.has(ep.audio_url)) {
+          await toggleOfflineEpisode(ep);
+        }
+      }
+      announce("Alle " + currentEpisodes.length + " Folgen dieser Auswahl sind offline verfügbar!");
+    });
+  }
 
   function getSavedPos(epId) {
     if (!epId) return 0;
@@ -473,7 +601,7 @@
     if (localStorage.getItem("lh_theme") === "light" && themeBtn) themeBtn.click();
   } catch (_) {}
 
-  function openAndPlayEpisode(idx, autoplay) {
+  async function openAndPlayEpisode(idx, autoplay) {
     const ep = currentEpisodes[idx];
     if (!ep || !playerSection || !audio) return;
     currentIndex = idx;
@@ -481,7 +609,9 @@
     const pimg = document.getElementById("player-cover");
     if (pimg && ep.cover_url) { pimg.src = ep.cover_url; pimg.alt = "Titelbild zu " + ep.title; pimg.hidden = false; }
     document.getElementById("player-title").textContent = ep.title;
-    document.getElementById("player-subtitle").textContent = "Laufzeit: " + (ep.duration_text || "—") + " · Technik-Test von Lauju";
+    const isOff = offlineUrls.has(ep.audio_url);
+    document.getElementById("player-subtitle").textContent = "Laufzeit: " + (ep.duration_text || "—") + (isOff ? " · Offline verfügbar" : "") + " · Technik-Test von Lauju";
+    if (btnOfflineCurrent) btnOfflineCurrent.textContent = isOff ? "Offline gespeichert (Löschen)" : "Offline speichern";
     document.getElementById("player-ai-note").textContent = ep.ai_disclosure || "";
     document.getElementById("player-credits").textContent = ep.credits || "";
     if (btnDownload) {
@@ -493,8 +623,10 @@
 
     const savedPos = getSavedPos(ep.id);
     const resumeNeeded = savedPos > 5 && (!ep.duration_sec || savedPos < ep.duration_sec - 15);
-    if (audio.src !== ep.audio_url) {
-      audio.src = ep.audio_url;
+    const resolved = await resolvePlayableUrl(ep.audio_url);
+    if (audio.getAttribute("data-ep-id") !== ep.id) {
+      audio.setAttribute("data-ep-id", ep.id || "");
+      audio.src = resolved.src;
       audio.load();
       if (resumeNeeded) {
         const applyResume = () => {
@@ -603,6 +735,13 @@
       playBtn.textContent = ep.title + " abspielen";
       playBtn.addEventListener("click", () => openAndPlayEpisode(idx, true));
       row.appendChild(playBtn);
+
+      const offBtn = document.createElement("button");
+      offBtn.type = "button";
+      offBtn.className = "btn-secondary";
+      offBtn.textContent = offlineUrls.has(ep.audio_url) ? "Offline gespeichert (Löschen)" : "Offline speichern";
+      offBtn.addEventListener("click", () => toggleOfflineEpisode(ep));
+      row.appendChild(offBtn);
 
       card.appendChild(h3);
       card.appendChild(desc);
@@ -715,9 +854,28 @@
     audio.addEventListener("ended", () => {
       const ep = currentEpisodes[currentIndex];
       if (ep && ep.id) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
+      if (!autoNextEnabled) {
+        announce("Folge beendet.");
+        return;
+      }
       if (currentIndex >= 0 && currentIndex < currentEpisodes.length - 1) {
         openAndPlayEpisode(currentIndex + 1, true);
+        return;
       }
+      // Seamless Season 1 -> Season 2 continuation!
+      if (activeSeason !== "all") {
+        const nextSeason = String(parseInt(activeSeason, 10) + 1);
+        const nextSeasonEps = allEpisodes.filter((e) => getEpisodeSeries(e) === activeSeries && getEpisodeSeason(e) === nextSeason);
+        if (nextSeasonEps.length > 0) {
+          activeSeason = nextSeason;
+          try { localStorage.setItem("lh_season", activeSeason); } catch (_) {}
+          applyFiltersAndRender(false);
+          openAndPlayEpisode(0, true);
+          announce("Staffel beendet. Starte automatisch Staffel " + nextSeason + ": " + nextSeasonEps[0].title);
+          return;
+        }
+      }
+      announce("Alle Folgen dieser Reihe wurden abgespielt.");
     });
   }
   window.addEventListener("pagehide", () => saveCurrentPos(true));
@@ -761,6 +919,6 @@
   const refBtn = document.getElementById("btn-refresh");
   if (refBtn) refBtn.addEventListener("click", loadCatalog);
 
-  loadCatalog();
+  refreshOfflineList().then(() => loadCatalog());
   if (typeof checkAppUpdate === "function") checkAppUpdate(false);
 })();

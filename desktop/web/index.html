@@ -76,6 +76,21 @@
         </label>
       </div>
 
+      <div class="settings-group" role="group" aria-label="Automatische Wiedergabe">
+        <h3>Automatisch weiterspielen</h3>
+        <div class="controls-row">
+          <button type="button" id="btn-autoplay-toggle" class="btn-small" aria-pressed="true">Nächste Folge &amp; nächste Staffel: An</button>
+        </div>
+      </div>
+
+      <div class="settings-group" role="group" aria-label="Offline-Speicher verwalten">
+        <h3>Offline-Speicher</h3>
+        <p id="offline-status" class="muted">Offline gespeichert: 0 Folgen</p>
+        <div class="controls-row">
+          <button type="button" id="btn-clear-offline" class="btn-small">Alle Offline-Folgen löschen</button>
+        </div>
+      </div>
+
       <div class="settings-group">
         <h3>App-Updates &amp; Links</h3>
         <div class="controls-row">
@@ -122,7 +137,11 @@
     <section id="episoden" class="card" aria-labelledby="ep-heading">
       <div class="section-head">
         <h2 id="ep-heading">Verfügbare Hörspiele</h2>
-        <button type="button" id="btn-refresh" class="btn-small">Katalog aktualisieren</button>
+        <div class="controls-row">
+          <button type="button" id="btn-play-season" class="btn-primary">Ganze Staffel abspielen</button>
+          <button type="button" id="btn-offline-season" class="btn-secondary">Ganze Staffel offline speichern</button>
+          <button type="button" id="btn-refresh" class="btn-small">Katalog aktualisieren</button>
+        </div>
       </div>
       <div id="episode-list" class="episode-list" role="list"></div>
     </section>
@@ -154,6 +173,7 @@
             <option value="1.5">1,5x</option>
           </select>
         </label>
+        <button type="button" id="btn-offline-current" class="btn-secondary">Offline speichern</button>
         <a id="btn-download" href="#" download class="btn-secondary">MP3 speichern</a>
       </div>
 
