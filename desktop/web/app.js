@@ -17,7 +17,7 @@
       "duration_sec": 822,
       "duration_text": "13:42",
       "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge1.mp3",
-      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-ep1.jpg",
       "bytes": 19733328,
       "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
       "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Starfire, Escape Velocity, Machina und Where Stars Fall, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
@@ -78,7 +78,7 @@
       "duration_sec": 586,
       "duration_text": "09:46",
       "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge2.mp3",
-      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-ep2.jpg",
       "bytes": 14077712,
       "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
       "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Decoherence, Machina, Escape Velocity, Omega und Solace, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
@@ -134,7 +134,7 @@
       "duration_sec": 477,
       "duration_text": "07:57",
       "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge3.mp3",
-      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-ep3.jpg",
       "bytes": 11453340,
       "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
       "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Decoherence, Machina, Escape Velocity, Omega und Solace, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
@@ -185,7 +185,7 @@
       "duration_sec": 449,
       "duration_text": "07:29",
       "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge4.mp3",
-      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-ep4.jpg",
       "bytes": 10786909,
       "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
       "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Decoherence, Starfire, Machina und Escape Velocity, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
@@ -231,7 +231,7 @@
       "duration_sec": 518,
       "duration_text": "08:38",
       "audio_url": "https://lauju1909.github.io/sternenarche-astraea/audio/sternenarche_astraea_folge5.mp3",
-      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-16x9.jpg",
+      "cover_url": "https://lauju1909.github.io/sternenarche-astraea/img/cover-ep5.jpg",
       "bytes": 12438253,
       "ai_disclosure": "Hinweis gemäß EU AI Act Art. 50: Alle 11 Sprecherstimmen (Google Gemini 2.5 Audio/TTS) sowie die 1978er-Titelmelodie (Suno Pro Plan, Lauju) wurden mit künstlicher Intelligenz erzeugt.",
       "credits": "Produktion: Lauju (Technik-Test) | Musik: Suno Pro (Lauju) & Scott Buckley (CC-BY 4.0: Omega, Escape Velocity, Machina, Where Stars Fall und Solace, www.scottbuckley.com.au) | SFX: CC0 / Public Domain & eigene 1978er-Analog-Synthese",
@@ -330,6 +330,8 @@
     if (!ep || !playerSection || !audio) return;
     currentIndex = idx;
     playerSection.hidden = false;
+    const pimg = document.getElementById("player-cover");
+    if (pimg && ep.cover_url) { pimg.src = ep.cover_url; pimg.alt = "Titelbild zu " + ep.title; pimg.hidden = false; }
     document.getElementById("player-title").textContent = (ep.series ? ep.series + " – " : "") + ep.title;
     document.getElementById("player-subtitle").textContent = "Laufzeit: " + (ep.duration_text || "—") + " · Technik-Test von Lauju";
     document.getElementById("player-ai-note").textContent = ep.ai_disclosure || "";
@@ -392,6 +394,14 @@
       card.className = "episode-card";
       card.setAttribute("role", "listitem");
 
+      if (ep.cover_url) {
+        const im = document.createElement("img");
+        im.className = "episode-img";
+        im.src = ep.cover_url;
+        im.alt = "Titelbild zu " + ep.title;
+        im.loading = "lazy";
+        card.appendChild(im);
+      }
       const h3 = document.createElement("h3");
       h3.textContent = (ep.series ? ep.series + " – " : "") + ep.title;
       const desc = document.createElement("p");

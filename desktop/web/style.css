@@ -124,3 +124,5 @@ audio { width: 100%; margin: 0.75rem 0; }
   font: inherit; background: var(--surface-alt); color: var(--fg);
   border: 1px solid var(--border); border-radius: 6px; padding: 0.35rem 0.5rem; margin-left: 0.35rem;
 }
+
+.episode-img { width: 100%; max-width: 640px; height: auto; border-radius: 10px; border: 1px solid var(--border); margin-bottom: 0.6rem; display: block; }
