@@ -1,6 +1,6 @@
 {
   "name": "lauju_hoerspiele_android",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Lauju Hörspiele – Barrierefreie Hörspiel-App von Lauju (Technik-Test)",
   "main": "www/app.js",
   "scripts": {
