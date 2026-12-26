@@ -290,8 +290,32 @@
   const btnDownload = document.getElementById("btn-download");
   const chapterList = document.getElementById("chapter-list");
 
+  let allEpisodes = [];
   let currentEpisodes = [];
   let currentIndex = -1;
+  let activeSeries = "sternenarche";
+  let activeSeason = "all";
+
+  try {
+    const savedSeries = localStorage.getItem("lh_series");
+    if (savedSeries) activeSeries = savedSeries;
+    const savedSeason = localStorage.getItem("lh_season");
+    if (savedSeason) activeSeason = savedSeason;
+  } catch (_) {}
+
+  function getEpisodeSeries(ep) {
+    if (ep.series_id) return ep.series_id;
+    const id = (ep.id || "").toLowerCase();
+    return id.includes("hotel") ? "laurins-hotels" : "sternenarche";
+  }
+
+  function getEpisodeSeason(ep) {
+    if (ep.season) return String(ep.season);
+    const id = (ep.id || "").toLowerCase();
+    const s = (ep.series || "").toLowerCase();
+    if (id.includes("s02") || s.includes("staffel 2")) return "2";
+    return "1";
+  }
 
   function announce(msg) { if (statusEl) statusEl.textContent = msg; }
   function fmtTime(sec) {
@@ -379,16 +403,37 @@
     announce("Hörspiel geladen: " + ep.title);
   }
 
-  function renderCatalog(cat) {
-    const noticeEl = document.getElementById("notice-text");
-    if (noticeEl && cat.test_notice) noticeEl.textContent = cat.test_notice;
+  function applyFiltersAndRender(shouldAnnounce) {
     if (!listEl) return;
     listEl.innerHTML = "";
-    currentEpisodes = Array.isArray(cat.episodes) ? cat.episodes : [];
+
+    // Update tab & season button ARIA states
+    document.querySelectorAll(".series-tab").forEach((t) => {
+      const sel = t.getAttribute("data-series") === activeSeries;
+      t.setAttribute("aria-selected", String(sel));
+    });
+    document.querySelectorAll(".season-tab").forEach((b) => {
+      const pr = b.getAttribute("data-season") === activeSeason;
+      b.setAttribute("aria-pressed", String(pr));
+    });
+
+    currentEpisodes = allEpisodes.filter((ep) => {
+      if (getEpisodeSeries(ep) !== activeSeries) return false;
+      if (activeSeason !== "all" && getEpisodeSeason(ep) !== activeSeason) return false;
+      return true;
+    });
+
+    const epHeading = document.getElementById("ep-heading");
+    const seriesName = activeSeries === "laurins-hotels" ? "Laurins Hotels" : "Sternenarche Asträa";
+    const seasonLabel = activeSeason === "all" ? "Alle Staffeln" : ("Staffel " + activeSeason);
+    if (epHeading) epHeading.textContent = seriesName + " · " + seasonLabel + " (" + currentEpisodes.length + " Folgen)";
+
     if (!currentEpisodes.length) {
-      listEl.textContent = "Noch keine Hörspiele im Katalog gefunden.";
+      listEl.textContent = "In dieser Auswahl (" + seriesName + ", " + seasonLabel + ") sind aktuell noch keine Folgen vorhanden.";
+      if (shouldAnnounce) announce(seriesName + ", " + seasonLabel + ": keine Folgen vorhanden.");
       return;
     }
+
     currentEpisodes.forEach((ep, idx) => {
       const card = document.createElement("article");
       card.className = "episode-card";
@@ -415,7 +460,7 @@
       const playBtn = document.createElement("button");
       playBtn.type = "button";
       playBtn.className = "btn-primary";
-      playBtn.textContent = "Folge " + (ep.episode_number || (idx + 1)) + " abspielen";
+      playBtn.textContent = ep.title + " abspielen";
       playBtn.addEventListener("click", () => openAndPlayEpisode(idx, true));
       row.appendChild(playBtn);
 
@@ -424,6 +469,74 @@
       card.appendChild(meta);
       card.appendChild(row);
       listEl.appendChild(card);
+    });
+
+    if (shouldAnnounce) {
+      announce("Auswahl: " + seriesName + ", " + seasonLabel + " – " + currentEpisodes.length + " Folgen.");
+    }
+  }
+
+  function renderCatalog(cat) {
+    const noticeEl = document.getElementById("notice-text");
+    if (noticeEl && cat.test_notice) noticeEl.textContent = cat.test_notice;
+    allEpisodes = Array.isArray(cat.episodes) ? cat.episodes : [];
+    const sCount = allEpisodes.filter((e) => getEpisodeSeries(e) === "sternenarche").length;
+    const hCount = allEpisodes.filter((e) => getEpisodeSeries(e) === "laurins-hotels").length;
+    const tS = document.getElementById("tab-sternenarche");
+    const tH = document.getElementById("tab-hotels");
+    if (tS) tS.textContent = "Reiter 1: Sternenarche Asträa (" + sCount + ")";
+    if (tH) tH.textContent = "Reiter 2: Laurins Hotels (" + hCount + ")";
+    applyFiltersAndRender(false);
+  }
+
+  // Series tab switching (WAI-ARIA + keyboard arrows)
+  const seriesTabs = Array.from(document.querySelectorAll(".series-tab"));
+  seriesTabs.forEach((tab, i) => {
+    tab.addEventListener("click", () => {
+      activeSeries = tab.getAttribute("data-series") || "sternenarche";
+      try { localStorage.setItem("lh_series", activeSeries); } catch (_) {}
+      applyFiltersAndRender(true);
+    });
+    tab.addEventListener("keydown", (e) => {
+      if (e.key === "ArrowRight") { const n = seriesTabs[(i + 1) % seriesTabs.length]; n.focus(); n.click(); }
+      if (e.key === "ArrowLeft") { const p = seriesTabs[(i - 1 + seriesTabs.length) % seriesTabs.length]; p.focus(); p.click(); }
+    });
+  });
+
+  // Season filter switching (Alle / Staffel 1 / Staffel 2)
+  document.querySelectorAll(".season-tab").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeSeason = btn.getAttribute("data-season") || "all";
+      try { localStorage.setItem("lh_season", activeSeason); } catch (_) {}
+      applyFiltersAndRender(true);
+    });
+  });
+
+  // Accessible Volume Control (Slider + -10% / +10% / Mute + localStorage)
+  const volSlider = document.getElementById("volume-slider");
+  const volVal = document.getElementById("volume-val");
+  const btnVolDown = document.getElementById("btn-vol-down");
+  const btnVolUp = document.getElementById("btn-vol-up");
+  const btnMute = document.getElementById("btn-mute");
+  function applyVolume(pct, quiet) {
+    const p = Math.max(0, Math.min(100, Math.round(pct)));
+    if (audio) { audio.volume = p / 100; if (p > 0) audio.muted = false; }
+    if (volSlider) volSlider.value = String(p);
+    if (volVal) volVal.textContent = p + " %";
+    if (btnMute) { btnMute.setAttribute("aria-pressed", String(p === 0 || (audio && audio.muted))); btnMute.textContent = (p === 0 || (audio && audio.muted)) ? "Ton an" : "Stumm"; }
+    try { localStorage.setItem("lh_volume", String(p)); } catch (_) {}
+    if (!quiet) announce("Lautstärke: " + p + " Prozent");
+  }
+  try { const sv = localStorage.getItem("lh_volume"); if (sv !== null) applyVolume(parseInt(sv, 10), true); } catch (_) {}
+  if (volSlider) volSlider.addEventListener("input", () => applyVolume(parseInt(volSlider.value, 10), false));
+  if (btnVolDown) btnVolDown.addEventListener("click", () => applyVolume((volSlider ? parseInt(volSlider.value, 10) : 100) - 10, false));
+  if (btnVolUp) btnVolUp.addEventListener("click", () => applyVolume((volSlider ? parseInt(volSlider.value, 10) : 100) + 10, false));
+  if (btnMute && audio) {
+    btnMute.addEventListener("click", () => {
+      audio.muted = !audio.muted;
+      btnMute.setAttribute("aria-pressed", String(audio.muted));
+      btnMute.textContent = audio.muted ? "Ton an" : "Stumm";
+      announce(audio.muted ? "Ton stummgeschaltet." : "Ton wieder an (" + Math.round(audio.volume * 100) + " Prozent).");
     });
   }
 
