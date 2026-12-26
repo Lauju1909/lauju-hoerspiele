@@ -282,6 +282,7 @@
   const playerSection = document.getElementById("player-section");
   const audio = document.getElementById("audio-player");
   const btnPlay = document.getElementById("btn-play");
+  const btnRestart = document.getElementById("btn-restart");
   const btnBack = document.getElementById("btn-back");
   const btnFwd = document.getElementById("btn-fwd");
   const btnPrevEp = document.getElementById("btn-prev-ep");
@@ -289,19 +290,142 @@
   const speedSelect = document.getElementById("speed-select");
   const btnDownload = document.getElementById("btn-download");
   const chapterList = document.getElementById("chapter-list");
+  const progressText = document.getElementById("progress-text");
+  const seekSlider = document.getElementById("seek-slider");
+  const skipStepSelect = document.getElementById("skip-step-select");
+  const jumpMinInput = document.getElementById("jump-min-input");
+  const btnJumpMin = document.getElementById("btn-jump-min");
+  const settingsBtn = document.getElementById("btn-settings-toggle");
+  const settingsCloseBtn = document.getElementById("btn-settings-close");
+  const settingsSection = document.getElementById("einstellungen-section");
 
   let allEpisodes = [];
   let currentEpisodes = [];
   let currentIndex = -1;
   let activeSeries = "sternenarche";
   let activeSeason = "all";
+  let skipStepSec = 15;
+  let lastSavedSec = -1;
 
   try {
     const savedSeries = localStorage.getItem("lh_series");
     if (savedSeries) activeSeries = savedSeries;
     const savedSeason = localStorage.getItem("lh_season");
     if (savedSeason) activeSeason = savedSeason;
+    const savedSkip = parseInt(localStorage.getItem("lh_skip_step") || "15", 10);
+    if (!isNaN(savedSkip) && savedSkip >= 5) skipStepSec = savedSkip;
   } catch (_) {}
+
+  function getSavedPos(epId) {
+    if (!epId) return 0;
+    try {
+      const v = parseFloat(localStorage.getItem("lh_pos_" + epId) || "0");
+      return (!isNaN(v) && v > 0) ? v : 0;
+    } catch (_) { return 0; }
+  }
+
+  function saveCurrentPos(force) {
+    const ep = currentEpisodes[currentIndex];
+    if (!ep || !audio || !ep.id) return;
+    const cur = Math.floor(audio.currentTime || 0);
+    if (!force && Math.abs(cur - lastSavedSec) < 2) return;
+    lastSavedSec = cur;
+    try {
+      localStorage.setItem("lh_pos_" + ep.id, String(cur));
+      localStorage.setItem("lh_last_ep", ep.id);
+    } catch (_) {}
+  }
+
+  function formatStepLabel(sec) {
+    if (sec >= 60 && sec % 60 === 0) {
+      const m = sec / 60;
+      return m === 1 ? "1 Minute" : (m + " Minuten");
+    }
+    return sec + " Sekunden";
+  }
+
+  function updateSkipButtons() {
+    const lbl = formatStepLabel(skipStepSec);
+    if (btnBack) btnBack.textContent = "-" + lbl;
+    if (btnFwd) btnFwd.textContent = "+" + lbl;
+    if (skipStepSelect) skipStepSelect.value = String(skipStepSec);
+  }
+  updateSkipButtons();
+
+  function updateProgressUI() {
+    if (!audio) return;
+    const cur = Math.max(0, audio.currentTime || 0);
+    const ep = currentEpisodes[currentIndex];
+    const dur = (audio.duration && isFinite(audio.duration)) ? audio.duration : (ep ? (ep.duration_sec || 0) : 0);
+    const rem = Math.max(0, dur - cur);
+    if (progressText) {
+      progressText.textContent = "Gehört: " + fmtTime(cur) + " Min. von " + fmtTime(dur) + " Min. (Noch " + fmtTime(rem) + " Min.)";
+    }
+    if (seekSlider && dur > 0) {
+      seekSlider.max = String(Math.floor(dur));
+      seekSlider.value = String(Math.floor(cur));
+      seekSlider.setAttribute("aria-valuetext", fmtTime(cur) + " von " + fmtTime(dur) + " Minuten");
+    }
+    if ("mediaSession" in navigator && typeof navigator.mediaSession.setPositionState === "function" && dur > 0) {
+      try {
+        navigator.mediaSession.setPositionState({
+          duration: dur,
+          playbackRate: audio.playbackRate || 1.0,
+          position: Math.min(cur, dur),
+        });
+      } catch (_) {}
+    }
+  }
+
+  function updateMediaSession(ep) {
+    if (!("mediaSession" in navigator) || !ep) return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: ep.title || "Lauju Hörspiele",
+        artist: "Lauju",
+        album: ep.series || "Lauju Hörspiele",
+        artwork: ep.cover_url ? [{ src: ep.cover_url, sizes: "1376x768", type: "image/jpeg" }] : [],
+      });
+      navigator.mediaSession.setActionHandler("play", () => { audio.play().catch(() => {}); });
+      navigator.mediaSession.setActionHandler("pause", () => { audio.pause(); });
+      navigator.mediaSession.setActionHandler("seekbackward", () => { audio.currentTime = Math.max(0, audio.currentTime - skipStepSec); updateProgressUI(); saveCurrentPos(true); });
+      navigator.mediaSession.setActionHandler("seekforward", () => { audio.currentTime = Math.min(audio.duration || audio.currentTime + skipStepSec, audio.currentTime + skipStepSec); updateProgressUI(); saveCurrentPos(true); });
+      navigator.mediaSession.setActionHandler("previoustrack", () => { if (currentIndex > 0) openAndPlayEpisode(currentIndex - 1, true); });
+      navigator.mediaSession.setActionHandler("nexttrack", () => { if (currentIndex < currentEpisodes.length - 1) openAndPlayEpisode(currentIndex + 1, true); });
+      navigator.mediaSession.setActionHandler("seekto", (d) => { if (d && typeof d.seekTime === "number") { audio.currentTime = d.seekTime; updateProgressUI(); saveCurrentPos(true); } });
+    } catch (_) {}
+  }
+
+  // Settings menu toggle
+  if (settingsBtn && settingsSection) {
+    settingsBtn.addEventListener("click", () => {
+      const open = settingsSection.hidden;
+      settingsSection.hidden = !open;
+      settingsBtn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        settingsSection.scrollIntoView({ behavior: "smooth", block: "start" });
+        announce("Einstellungen geöffnet.");
+      } else {
+        announce("Einstellungen geschlossen.");
+      }
+    });
+  }
+  if (settingsCloseBtn && settingsSection && settingsBtn) {
+    settingsCloseBtn.addEventListener("click", () => {
+      settingsSection.hidden = true;
+      settingsBtn.setAttribute("aria-expanded", "false");
+      settingsBtn.focus();
+      announce("Einstellungen geschlossen.");
+    });
+  }
+  if (skipStepSelect) {
+    skipStepSelect.addEventListener("change", () => {
+      skipStepSec = parseInt(skipStepSelect.value, 10) || 15;
+      try { localStorage.setItem("lh_skip_step", String(skipStepSec)); } catch (_) {}
+      updateSkipButtons();
+      announce("Sprungweite eingestellt auf " + formatStepLabel(skipStepSec) + ".");
+    });
+  }
 
   function getEpisodeSeries(ep) {
     if (ep.series_id) return ep.series_id;
@@ -367,10 +491,23 @@
     if (btnPrevEp) btnPrevEp.disabled = (idx <= 0);
     if (btnNextEp) btnNextEp.disabled = (idx >= currentEpisodes.length - 1);
 
+    const savedPos = getSavedPos(ep.id);
+    const resumeNeeded = savedPos > 5 && (!ep.duration_sec || savedPos < ep.duration_sec - 15);
     if (audio.src !== ep.audio_url) {
       audio.src = ep.audio_url;
       audio.load();
+      if (resumeNeeded) {
+        const applyResume = () => {
+          try { audio.currentTime = savedPos; } catch (_) {}
+          updateProgressUI();
+        };
+        audio.addEventListener("loadedmetadata", applyResume, { once: true });
+      }
+    } else if (resumeNeeded && audio.currentTime < 3) {
+      try { audio.currentTime = savedPos; } catch (_) {}
     }
+    updateMediaSession(ep);
+    updateProgressUI();
 
     if (chapterList) {
       chapterList.innerHTML = "";
@@ -389,6 +526,8 @@
         b.addEventListener("click", () => {
           audio.currentTime = Number(ch.start_sec || 0);
           audio.play().catch(() => {});
+          updateProgressUI();
+          saveCurrentPos(true);
           announce("Springe zu " + ch.title + " (" + fmtTime(ch.start_sec || 0) + ")");
         });
         li.appendChild(b);
@@ -400,7 +539,7 @@
     if (autoplay) {
       audio.play().catch(() => announce("Klicke auf Abspielen, um die Wiedergabe zu starten."));
     }
-    announce("Hörspiel geladen: " + ep.title);
+    announce(resumeNeeded ? ("Setze fort bei " + fmtTime(savedPos) + " Min.: " + ep.title) : ("Hörspiel geladen: " + ep.title));
   }
 
   function applyFiltersAndRender(shouldAnnounce) {
@@ -453,7 +592,8 @@
       desc.textContent = ep.description || "";
       const meta = document.createElement("p");
       meta.className = "muted";
-      meta.textContent = "Laufzeit: " + (ep.duration_text || "—") + " · Experimenteller Technik-Test von Lauju";
+      const sp = getSavedPos(ep.id);
+      meta.textContent = "Laufzeit: " + (ep.duration_text || "—") + (sp > 5 ? (" · Bereits gehört: " + fmtTime(sp) + " Min.") : "") + " · Technik-Test von Lauju";
 
       const row = document.createElement("div");
       row.className = "controls-row";
@@ -556,16 +696,64 @@
 
   if (audio && btnPlay) {
     btnPlay.addEventListener("click", () => { audio.paused ? audio.play().catch(() => {}) : audio.pause(); });
-    audio.addEventListener("play", () => { btnPlay.textContent = "Pause"; announce("Wiedergabe läuft."); });
-    audio.addEventListener("pause", () => { btnPlay.textContent = "Abspielen"; announce("Pausiert bei " + fmtTime(audio.currentTime)); });
+    audio.addEventListener("play", () => {
+      btnPlay.textContent = "Pause";
+      if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "playing"; } catch (_) {} }
+      announce("Wiedergabe läuft.");
+    });
+    audio.addEventListener("pause", () => {
+      btnPlay.textContent = "Abspielen";
+      if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "paused"; } catch (_) {} }
+      saveCurrentPos(true);
+      announce("Pausiert bei " + fmtTime(audio.currentTime) + " Min.");
+    });
+    audio.addEventListener("timeupdate", () => {
+      updateProgressUI();
+      saveCurrentPos(false);
+    });
+    audio.addEventListener("loadedmetadata", () => updateProgressUI());
     audio.addEventListener("ended", () => {
+      const ep = currentEpisodes[currentIndex];
+      if (ep && ep.id) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
       if (currentIndex >= 0 && currentIndex < currentEpisodes.length - 1) {
         openAndPlayEpisode(currentIndex + 1, true);
       }
     });
   }
-  if (audio && btnBack) btnBack.addEventListener("click", () => { audio.currentTime = Math.max(0, audio.currentTime - 15); announce("15 Sekunden zurück: " + fmtTime(audio.currentTime)); });
-  if (audio && btnFwd) btnFwd.addEventListener("click", () => { audio.currentTime = Math.min(audio.duration || audio.currentTime + 15, audio.currentTime + 15); announce("15 Sekunden vor: " + fmtTime(audio.currentTime)); });
+  window.addEventListener("pagehide", () => saveCurrentPos(true));
+  document.addEventListener("visibilitychange", () => { if (document.hidden) saveCurrentPos(true); });
+
+  if (audio && btnRestart) {
+    btnRestart.addEventListener("click", () => {
+      const ep = currentEpisodes[currentIndex];
+      if (ep && ep.id) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
+      audio.currentTime = 0;
+      lastSavedSec = 0;
+      updateProgressUI();
+      audio.play().catch(() => {});
+      announce("An den Anfang gesprungen (00:00).");
+    });
+  }
+  if (audio && seekSlider) {
+    seekSlider.addEventListener("input", () => {
+      audio.currentTime = parseFloat(seekSlider.value) || 0;
+      updateProgressUI();
+      saveCurrentPos(true);
+    });
+  }
+  if (audio && btnJumpMin && jumpMinInput) {
+    btnJumpMin.addEventListener("click", () => {
+      const mins = Math.max(0, parseInt(jumpMinInput.value || "0", 10) || 0);
+      const target = mins * 60;
+      audio.currentTime = (audio.duration && isFinite(audio.duration)) ? Math.min(audio.duration - 1, target) : target;
+      updateProgressUI();
+      saveCurrentPos(true);
+      audio.play().catch(() => {});
+      announce("Gesprungen zu Minute " + mins + " (" + fmtTime(audio.currentTime) + ").");
+    });
+  }
+  if (audio && btnBack) btnBack.addEventListener("click", () => { audio.currentTime = Math.max(0, audio.currentTime - skipStepSec); updateProgressUI(); saveCurrentPos(true); announce(formatStepLabel(skipStepSec) + " zurück: " + fmtTime(audio.currentTime)); });
+  if (audio && btnFwd) btnFwd.addEventListener("click", () => { audio.currentTime = Math.min(audio.duration || audio.currentTime + skipStepSec, audio.currentTime + skipStepSec); updateProgressUI(); saveCurrentPos(true); announce(formatStepLabel(skipStepSec) + " vor: " + fmtTime(audio.currentTime)); });
   if (btnPrevEp) btnPrevEp.addEventListener("click", () => { if (currentIndex > 0) openAndPlayEpisode(currentIndex - 1, true); });
   if (btnNextEp) btnNextEp.addEventListener("click", () => { if (currentIndex < currentEpisodes.length - 1) openAndPlayEpisode(currentIndex + 1, true); });
   if (audio && speedSelect) speedSelect.addEventListener("change", () => { audio.playbackRate = parseFloat(speedSelect.value) || 1.0; announce("Tempo: " + speedSelect.value + "x"); });
