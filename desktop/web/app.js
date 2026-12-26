@@ -456,6 +456,8 @@
     const ep = currentEpisodes[currentIndex];
     if (!ep || !audio || !ep.id) return;
     const cur = Math.floor(audio.currentTime || 0);
+    // Never overwrite a valid saved position with 0 during reload/error (use Restart button to reset)
+    if (cur < 2 && getSavedPos(ep.id) > 5) return;
     if (!force && Math.abs(cur - lastSavedSec) < 2) return;
     lastSavedSec = cur;
     try {
@@ -623,8 +625,8 @@
 
     const savedPos = getSavedPos(ep.id);
     const resumeNeeded = savedPos > 5 && (!ep.duration_sec || savedPos < ep.duration_sec - 15);
-    const resolved = await resolvePlayableUrl(ep.audio_url);
     if (audio.getAttribute("data-ep-id") !== ep.id) {
+      const resolved = await resolvePlayableUrl(ep.audio_url);
       audio.setAttribute("data-ep-id", ep.id || "");
       audio.src = resolved.src;
       audio.load();
@@ -851,6 +853,25 @@
       saveCurrentPos(false);
     });
     audio.addEventListener("loadedmetadata", () => updateProgressUI());
+    let reconnectRetries = 0;
+    audio.addEventListener("playing", () => { reconnectRetries = 0; });
+    audio.addEventListener("error", () => {
+      const ep = currentEpisodes[currentIndex];
+      if (!ep || !ep.audio_url || reconnectRetries >= 3) return;
+      const resumeAt = Math.max(audio.currentTime || 0, getSavedPos(ep.id));
+      reconnectRetries++;
+      announce("Verbindung kurz unterbrochen – verbinde bei " + fmtTime(resumeAt) + " Min. neu…");
+      const baseSrc = ep.audio_url.split("?")[0];
+      setTimeout(() => {
+        audio.src = baseSrc + "?r=" + Date.now();
+        audio.load();
+        audio.addEventListener("loadedmetadata", () => {
+          try { audio.currentTime = resumeAt; } catch (_) {}
+          updateProgressUI();
+          audio.play().catch(() => {});
+        }, { once: true });
+      }, 900);
+    });
     audio.addEventListener("ended", () => {
       const ep = currentEpisodes[currentIndex];
       if (ep && ep.id) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
