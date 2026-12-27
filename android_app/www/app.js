@@ -865,8 +865,10 @@
     const isOff = offlineUrls.has(ep.audio_url);
     document.getElementById("player-subtitle").textContent = "Laufzeit: " + (ep.duration_text || "—") + (isOff ? " · Offline verfügbar" : "") + " · Technik-Test von Lauju";
     if (btnOfflineCurrent) btnOfflineCurrent.textContent = isOff ? "Offline gespeichert (Löschen)" : "Offline speichern";
-    document.getElementById("player-ai-note").textContent = ep.ai_disclosure || "";
-    document.getElementById("player-credits").textContent = ep.credits || "";
+    const aiEl = document.getElementById("player-ai-note");
+    if (aiEl) aiEl.textContent = ep.ai_disclosure || "";
+    const crEl = document.getElementById("player-credits");
+    if (crEl) crEl.textContent = ep.credits || "";
     if (btnDownload) {
       btnDownload.href = ep.audio_url;
       btnDownload.setAttribute("download", (ep.id || "hoerspiel") + ".mp3");
@@ -921,11 +923,14 @@
       });
     }
 
+    const stickyBar = document.getElementById("sticky-mini-player");
+    if (stickyBar) stickyBar.hidden = false;
     playerSection.scrollIntoView({ behavior: "smooth", block: "start" });
     if (autoplay) {
       audio.play().catch(() => announce("Klicke auf Abspielen, um die Wiedergabe zu starten."));
     }
     syncPlayButtons();
+    if (btnPlay) { try { btnPlay.focus({ preventScroll: true }); } catch (_) {} }
     announce(resumeNeeded ? ("Setze fort bei " + fmtTime(savedPos) + " Min.: " + ep.title) : ("Hörspiel geladen: " + ep.title));
     } finally {
       isOpeningEpisode = false;
@@ -1296,6 +1301,51 @@
   if (btnPrevEp) btnPrevEp.addEventListener("click", () => { if (currentIndex > 0) openAndPlayEpisode(currentIndex - 1, true); });
   if (btnNextEp) btnNextEp.addEventListener("click", () => { if (currentIndex < currentEpisodes.length - 1) openAndPlayEpisode(currentIndex + 1, true); });
   if (audio && speedSelect) speedSelect.addEventListener("change", () => { audio.playbackRate = parseFloat(speedSelect.value) || 1.0; announce("Tempo: " + speedSelect.value + "x"); });
+
+  // Sticky Bottom Quick-Control Bar + Speak-Time Button (1-Tap Blind/TalkBack Navigation!)
+  const miniPlay = document.getElementById("mini-btn-play");
+  const miniBack = document.getElementById("mini-btn-back");
+  const miniFwd = document.getElementById("mini-btn-fwd");
+  const miniTop = document.getElementById("mini-btn-top");
+  const btnSpeakTime = document.getElementById("btn-speak-time");
+  function syncMiniPlayer() {
+    if (!miniPlay || !audio) return;
+    const isPlaying = !!(audio.src && !audio.paused && !audio.ended);
+    miniPlay.textContent = isPlaying ? "Pause" : "Abspielen";
+    miniPlay.setAttribute("aria-pressed", String(isPlaying));
+    if (miniBack) { miniBack.textContent = "-" + formatStepLabel(skipStepSec); miniBack.setAttribute("aria-label", formatStepLabel(skipStepSec) + " zurück"); }
+    if (miniFwd) { miniFwd.textContent = "+" + formatStepLabel(skipStepSec); miniFwd.setAttribute("aria-label", formatStepLabel(skipStepSec) + " vor"); }
+    if (seekSlider && audio) {
+      const cur = Math.floor(audio.currentTime || 0);
+      const dur = Math.floor((audio.duration && isFinite(audio.duration)) ? audio.duration : 0);
+      seekSlider.setAttribute("aria-valuetext", Math.floor(cur / 60) + " Minuten " + (cur % 60) + " Sekunden" + (dur > 0 ? (" von " + Math.floor(dur / 60) + " Minuten") : ""));
+    }
+  }
+  if (audio) {
+    audio.addEventListener("play", syncMiniPlayer);
+    audio.addEventListener("playing", syncMiniPlayer);
+    audio.addEventListener("pause", syncMiniPlayer);
+    audio.addEventListener("timeupdate", syncMiniPlayer);
+  }
+  if (miniPlay) miniPlay.addEventListener("click", () => { if (btnPlay) btnPlay.click(); });
+  if (miniBack) miniBack.addEventListener("click", () => { if (btnBack) btnBack.click(); });
+  if (miniFwd) miniFwd.addEventListener("click", () => { if (btnFwd) btnFwd.click(); });
+  if (miniTop) miniTop.addEventListener("click", () => {
+    if (playerSection) {
+      playerSection.hidden = false;
+      playerSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      if (btnPlay) btnPlay.focus();
+      announce("Im großen Player. Fokus auf " + (btnPlay ? btnPlay.textContent : "Abspielen") + ".");
+    }
+  });
+  if (btnSpeakTime) btnSpeakTime.addEventListener("click", () => {
+    if (!audio) return;
+    const cur = Math.floor(audio.currentTime || 0);
+    const dur = Math.floor((audio.duration && isFinite(audio.duration)) ? audio.duration : 0);
+    const rem = Math.max(0, dur - cur);
+    const ep = currentEpisodes[currentIndex];
+    announce((ep ? ep.title + ": " : "") + "Bei " + Math.floor(cur / 60) + " Minuten " + (cur % 60) + " Sekunden" + (dur > 0 ? (" von " + Math.floor(dur / 60) + " Minuten. Noch " + Math.floor(rem / 60) + " Minuten verbleibend.") : "."));
+  });
 
   // Global bridge for native Android MediaSession (Bluetooth headphones, headset hook, lock-screen)
   window.laujuMediaAction = function (action) {
