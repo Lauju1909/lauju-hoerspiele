@@ -427,8 +427,29 @@
       if (!currentEpisodes.length) { announce("Keine Folgen in dieser Auswahl."); return; }
       autoNextEnabled = true;
       updateAutoNextBtn();
-      openAndPlayEpisode(0, true);
-      announce("Starte ganze Staffel: " + currentEpisodes[0].title);
+      let targetIdx = 0;
+      try {
+        const lastEpId = localStorage.getItem("lh_last_ep") || "";
+        const lastIdx = currentEpisodes.findIndex((e) => e.id === lastEpId);
+        if (lastIdx >= 0 && getSavedPos(currentEpisodes[lastIdx].id) > 5) {
+          targetIdx = lastIdx;
+        } else {
+          for (let i = currentEpisodes.length - 1; i >= 0; i--) {
+            if (getSavedPos(currentEpisodes[i].id) > 5) {
+              targetIdx = i;
+              break;
+            }
+          }
+        }
+      } catch (_) {}
+      const ep = currentEpisodes[targetIdx];
+      const sp = getSavedPos(ep.id);
+      openAndPlayEpisode(targetIdx, true);
+      if (sp > 5) {
+        announce("Setze ganze Staffel fort bei " + ep.title + " (" + fmtTime(sp) + " Min.).");
+      } else {
+        announce("Starte ganze Staffel: " + ep.title);
+      }
     });
   }
   if (btnOfflineSeason) {

@@ -150,7 +150,7 @@
       <h2 id="player-title">Hörspiel-Player</h2>
       <p id="player-subtitle" class="muted"></p>
       <img id="player-cover" class="episode-img" alt="" hidden>
-      <audio id="audio-player" controls preload="metadata"></audio>
+      <audio id="audio-player" controls controlsList="nodownload" oncontextmenu="return false" preload="metadata"></audio>
 
       <div class="progress-box" role="region" aria-label="Hörfortschritt">
         <p id="progress-text" style="margin:0;font-weight:700;">Gehört: 00:00 Min. von 00:00 Min. (Noch 00:00 Min.)</p>
@@ -174,7 +174,6 @@
           </select>
         </label>
         <button type="button" id="btn-offline-current" class="btn-secondary">Offline speichern</button>
-        <a id="btn-download" href="#" download class="btn-secondary">MP3 speichern</a>
       </div>
 
       <div class="jump-row" role="group" aria-label="Direkt zu einer Minute springen">
