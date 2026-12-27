@@ -57,6 +57,25 @@
         <button type="button" id="btn-settings-close" class="btn-small">Schließen</button>
       </div>
 
+      <div class="settings-group" role="group" aria-label="Hör-Profile verwalten">
+        <h3>Hör-Profile (eigene Hörpositionen pro Profil)</h3>
+        <p id="profile-status" class="muted">Aktives Profil: Standard</p>
+        <div class="controls-row">
+          <label for="profile-select">Profil wechseln:
+            <select id="profile-select">
+              <option value="default">Standard</option>
+            </select>
+          </label>
+          <button type="button" id="btn-profile-delete" class="btn-small" disabled>Aktuelles Profil löschen</button>
+        </div>
+        <div class="controls-row" style="margin-top:0.5rem;">
+          <label for="profile-new-name">Neues Profil:
+            <input type="text" id="profile-new-name" maxlength="32" placeholder="z. B. Einschlafen oder Gast" style="padding:0.45rem;min-width:12rem;">
+          </label>
+          <button type="button" id="btn-profile-add" class="btn-secondary">Profil erstellen</button>
+        </div>
+      </div>
+
       <div class="settings-group" role="group" aria-label="Schriftgröße einstellen">
         <h3>Schriftgröße</h3>
         <div class="controls-row">

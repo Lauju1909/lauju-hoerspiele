@@ -376,28 +376,116 @@
   let sleepInterval = null;
   let sleepFadeOrigVol = null;
 
+  // Multi-Profile Support: each profile stores its own listening positions, done marks & bookmarks!
+  let profilesList = [{ id: "default", name: "Standard" }];
+  let activeProfileId = "default";
+  try {
+    const savedProfs = JSON.parse(localStorage.getItem("lh_profiles_list") || "null");
+    if (Array.isArray(savedProfs) && savedProfs.length > 0) profilesList = savedProfs;
+    const savedActive = localStorage.getItem("lh_active_profile");
+    if (savedActive && profilesList.some((p) => p.id === savedActive)) activeProfileId = savedActive;
+  } catch (_) {}
+
+  function profileKey(base) {
+    return activeProfileId === "default" ? ("lh_" + base) : ("lh_p_" + activeProfileId + "_" + base);
+  }
+  function getActiveProfileName() {
+    const f = profilesList.find((p) => p.id === activeProfileId);
+    return f ? f.name : "Standard";
+  }
+  const profileSelect = document.getElementById("profile-select");
+  const profileStatus = document.getElementById("profile-status");
+  const profileNewName = document.getElementById("profile-new-name");
+  const btnProfileAdd = document.getElementById("btn-profile-add");
+  const btnProfileDelete = document.getElementById("btn-profile-delete");
+  const headerBadge = document.getElementById("header-badge");
+
+  function renderProfilesUI() {
+    if (profileSelect) {
+      profileSelect.innerHTML = "";
+      profilesList.forEach((p) => {
+        const opt = document.createElement("option");
+        opt.value = p.id;
+        opt.textContent = p.name;
+        if (p.id === activeProfileId) opt.selected = true;
+        profileSelect.appendChild(opt);
+      });
+    }
+    const pname = getActiveProfileName();
+    if (profileStatus) profileStatus.textContent = "Aktives Profil: " + pname;
+    if (headerBadge) headerBadge.textContent = "Laujus Hörspiele · Profil: " + pname;
+    if (btnProfileDelete) btnProfileDelete.disabled = (activeProfileId === "default");
+  }
+  function switchProfile(newId) {
+    if (!profilesList.some((p) => p.id === newId) || newId === activeProfileId) return;
+    saveCurrentPos(true);
+    if (audio && !audio.paused) audio.pause();
+    activeProfileId = newId;
+    try { localStorage.setItem("lh_active_profile", activeProfileId); } catch (_) {}
+    renderProfilesUI();
+    applyFiltersAndRender(false);
+    const curEp = currentEpisodes[currentIndex];
+    if (curEp && audio && audio.src) {
+      const nextPos = getSavedPos(curEp.id);
+      try { audio.currentTime = nextPos; } catch (_) {}
+      updateProgressUI();
+      renderBookmarks(curEp);
+    }
+    announce("Profil gewechselt zu " + getActiveProfileName() + ". Eigene Hörpositionen sind aktiv.");
+  }
+  renderProfilesUI();
+  if (profileSelect) {
+    profileSelect.addEventListener("change", () => switchProfile(profileSelect.value));
+  }
+  if (btnProfileAdd) {
+    btnProfileAdd.addEventListener("click", () => {
+      const raw = (profileNewName ? profileNewName.value : "").trim();
+      if (!raw) { announce("Bitte zuerst einen Profilnamen eingeben."); return; }
+      const id = "prof_" + Date.now().toString(36);
+      profilesList.push({ id, name: raw });
+      try { localStorage.setItem("lh_profiles_list", JSON.stringify(profilesList)); } catch (_) {}
+      if (profileNewName) profileNewName.value = "";
+      switchProfile(id);
+    });
+  }
+  if (btnProfileDelete) {
+    btnProfileDelete.addEventListener("click", () => {
+      if (activeProfileId === "default") return;
+      const oldName = getActiveProfileName();
+      const oldId = activeProfileId;
+      profilesList = profilesList.filter((p) => p.id !== oldId);
+      try {
+        localStorage.setItem("lh_profiles_list", JSON.stringify(profilesList));
+        const pref = "lh_p_" + oldId + "_";
+        Object.keys(localStorage).forEach((k) => { if (k.startsWith(pref)) localStorage.removeItem(k); });
+      } catch (_) {}
+      switchProfile("default");
+      announce("Profil " + oldName + " gelöscht. Zurück im Profil Standard.");
+    });
+  }
+
   function isEpDone(epId) {
     if (!epId) return false;
-    try { return localStorage.getItem("lh_done_" + epId) === "1"; } catch (_) { return false; }
+    try { return localStorage.getItem(profileKey("done_" + epId)) === "1"; } catch (_) { return false; }
   }
   function setEpDone(epId, done) {
     if (!epId) return;
     try {
-      if (done) localStorage.setItem("lh_done_" + epId, "1");
-      else localStorage.removeItem("lh_done_" + epId);
+      if (done) localStorage.setItem(profileKey("done_" + epId), "1");
+      else localStorage.removeItem(profileKey("done_" + epId));
     } catch (_) {}
   }
 
   function getBookmarks(epId) {
     if (!epId) return [];
     try {
-      const arr = JSON.parse(localStorage.getItem("lh_bm_" + epId) || "[]");
+      const arr = JSON.parse(localStorage.getItem(profileKey("bm_" + epId)) || "[]");
       return Array.isArray(arr) ? arr : [];
     } catch (_) { return []; }
   }
   function saveBookmarks(epId, arr) {
     if (!epId) return;
-    try { localStorage.setItem("lh_bm_" + epId, JSON.stringify(arr)); } catch (_) {}
+    try { localStorage.setItem(profileKey("bm_" + epId), JSON.stringify(arr)); } catch (_) {}
   }
   function renderBookmarks(ep) {
     if (!bookmarkList) return;
@@ -643,7 +731,7 @@
       updateAutoNextBtn();
       let targetIdx = 0;
       try {
-        const lastEpId = localStorage.getItem("lh_last_ep") || "";
+        const lastEpId = localStorage.getItem(profileKey("last_ep")) || "";
         const lastIdx = currentEpisodes.findIndex((e) => e.id === lastEpId);
         if (lastIdx >= 0 && getSavedPos(currentEpisodes[lastIdx].id) > 5) {
           targetIdx = lastIdx;
@@ -682,7 +770,7 @@
   function getSavedPos(epId) {
     if (!epId) return 0;
     try {
-      const v = parseFloat(localStorage.getItem("lh_pos_" + epId) || "0");
+      const v = parseFloat(localStorage.getItem(profileKey("pos_" + epId)) || "0");
       return (!isNaN(v) && v > 0) ? v : 0;
     } catch (_) { return 0; }
   }
@@ -696,8 +784,8 @@
     if (!force && Math.abs(cur - lastSavedSec) < 2) return;
     lastSavedSec = cur;
     try {
-      localStorage.setItem("lh_pos_" + ep.id, String(cur));
-      localStorage.setItem("lh_last_ep", ep.id);
+      localStorage.setItem(profileKey("pos_" + ep.id), String(cur));
+      localStorage.setItem(profileKey("last_ep"), ep.id);
     } catch (_) {}
   }
 
@@ -1018,7 +1106,7 @@
       doneBtn.addEventListener("click", () => {
         const nextDone = !isEpDone(ep.id);
         setEpDone(ep.id, nextDone);
-        if (!nextDone) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
+        if (!nextDone) { try { localStorage.removeItem(profileKey("pos_" + ep.id)); } catch (_) {} }
         applyFiltersAndRender(false);
         announce(ep.title + (nextDone ? " als gehört markiert." : " als ungehört markiert."));
       });
@@ -1231,7 +1319,7 @@
       const ep = currentEpisodes[currentIndex];
       if (ep && ep.id) {
         setEpDone(ep.id, true);
-        try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {}
+        try { localStorage.removeItem(profileKey("pos_" + ep.id)); } catch (_) {}
       }
       if (sleepStopAtEnd) {
         clearSleepTimer(true);
@@ -1270,7 +1358,7 @@
   if (audio && btnRestart) {
     btnRestart.addEventListener("click", () => {
       const ep = currentEpisodes[currentIndex];
-      if (ep && ep.id) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
+      if (ep && ep.id) { try { localStorage.removeItem(profileKey("pos_" + ep.id)); } catch (_) {} }
       audio.currentTime = 0;
       lastSavedSec = 0;
       updateProgressUI();
