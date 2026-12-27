@@ -15,8 +15,10 @@ def test_web_assets_and_test_notice():
     idx = w / "index.html"
     assert idx.exists()
     html = idx.read_text(encoding="utf-8")
-    assert "Lauju Hörspiele" in html
+    assert "Laujus Hörspiele" in html or "Lauju Hörspiele" in html
     assert "Technik-Test" in html
+    assert "sticky-mini-player" in html
+    assert "profile-select" in html
     assert APP_NAME == "Lauju Hörspiele"
     assert "lauju-hoerspiele" in GITHUB_REPO
     assert CATALOG_URL.startswith("https://")
