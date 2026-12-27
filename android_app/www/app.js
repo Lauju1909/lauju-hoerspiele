@@ -1,5 +1,5 @@
 (function () {
-  const CATALOG_URL = "https://lauju1909.github.io/sternenarche-astraea/episodes.json";
+  const CATALOG_URL = "https://lauju1909.github.io/laujus-hoerspiele/episodes.json";
   const FALLBACK_CATALOG = {
   "app_name": "Lauju Hörspiele",
   "artist": "Lauju",
@@ -1296,6 +1296,42 @@
   if (btnPrevEp) btnPrevEp.addEventListener("click", () => { if (currentIndex > 0) openAndPlayEpisode(currentIndex - 1, true); });
   if (btnNextEp) btnNextEp.addEventListener("click", () => { if (currentIndex < currentEpisodes.length - 1) openAndPlayEpisode(currentIndex + 1, true); });
   if (audio && speedSelect) speedSelect.addEventListener("change", () => { audio.playbackRate = parseFloat(speedSelect.value) || 1.0; announce("Tempo: " + speedSelect.value + "x"); });
+
+  // Global bridge for native Android MediaSession (Bluetooth headphones, headset hook, lock-screen)
+  window.laujuMediaAction = function (action) {
+    if (!audio) return;
+    if (action === "toggle") {
+      if (!audio.src && currentEpisodes.length > 0) {
+        openAndPlayEpisode(Math.max(0, currentIndex), true);
+      } else if (audio.paused) {
+        userWantsPlay = true;
+        audio.play().catch(() => {});
+      } else {
+        userWantsPlay = false;
+        audio.pause();
+      }
+    } else if (action === "play") {
+      if (!audio.src && currentEpisodes.length > 0) {
+        openAndPlayEpisode(Math.max(0, currentIndex), true);
+      } else {
+        userWantsPlay = true;
+        audio.play().catch(() => {});
+      }
+    } else if (action === "pause") {
+      userWantsPlay = false;
+      audio.pause();
+    } else if (action === "next") {
+      if (currentIndex < currentEpisodes.length - 1) openAndPlayEpisode(currentIndex + 1, true);
+    } else if (action === "prev") {
+      if (currentIndex > 0) openAndPlayEpisode(currentIndex - 1, true);
+    } else if (action === "ff") {
+      audio.currentTime = Math.min(audio.duration || audio.currentTime + skipStepSec, (audio.currentTime || 0) + skipStepSec);
+      updateProgressUI(); saveCurrentPos(true);
+    } else if (action === "rw") {
+      audio.currentTime = Math.max(0, (audio.currentTime || 0) - skipStepSec);
+      updateProgressUI(); saveCurrentPos(true);
+    }
+  };
 
   // Global keyboard shortcuts (Space = Play/Pause, Arrows = Seek/Volume, M = Mute)
   document.addEventListener("keydown", (e) => {
