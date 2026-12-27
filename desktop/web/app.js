@@ -309,7 +309,42 @@
   let autoNextEnabled = true;
   let offlineUrls = new Set();
   let activeBlobUrl = null;
+  let isOpeningEpisode = false;
   const OFFLINE_CACHE = "lauju-offline-v1";
+
+  function syncPlayButtons() {
+    const isPlaying = !!(audio && !audio.paused && !audio.ended && audio.src);
+    const activeEp = currentEpisodes[currentIndex];
+    const activeId = activeEp ? activeEp.id : "";
+    if (btnPlay) {
+      btnPlay.textContent = isPlaying ? "Pause" : "Abspielen";
+      btnPlay.setAttribute("aria-pressed", String(isPlaying));
+    }
+    if (btnPlaySeason) {
+      if (isPlaying && activeId) {
+        btnPlaySeason.textContent = "Ganze Staffel pausieren";
+        btnPlaySeason.setAttribute("aria-pressed", "true");
+      } else {
+        const hasSaved = currentEpisodes.some((e) => getSavedPos(e.id) > 5);
+        btnPlaySeason.textContent = hasSaved ? "Ganze Staffel fortsetzen" : "Ganze Staffel abspielen";
+        btnPlaySeason.setAttribute("aria-pressed", "false");
+      }
+    }
+    document.querySelectorAll(".btn-ep-play").forEach((b) => {
+      const epId = b.getAttribute("data-ep-id") || "";
+      const epTitle = b.getAttribute("data-ep-title") || "Folge";
+      if (epId && epId === activeId && isPlaying) {
+        b.textContent = epTitle + " pausieren";
+        b.setAttribute("aria-pressed", "true");
+      } else if (epId && epId === activeId && audio && audio.src && !audio.ended) {
+        b.textContent = epTitle + " fortsetzen";
+        b.setAttribute("aria-pressed", "false");
+      } else {
+        b.textContent = epTitle + " abspielen";
+        b.setAttribute("aria-pressed", "false");
+      }
+    });
+  }
 
   try {
     const savedSeries = localStorage.getItem("lh_series");
@@ -425,6 +460,12 @@
   if (btnPlaySeason) {
     btnPlaySeason.addEventListener("click", () => {
       if (!currentEpisodes.length) { announce("Keine Folgen in dieser Auswahl."); return; }
+      // If currently playing in this list, toggle cleanly to Pause!
+      if (audio && !audio.paused && !audio.ended && currentIndex >= 0 && currentEpisodes[currentIndex]) {
+        audio.pause();
+        syncPlayButtons();
+        return;
+      }
       autoNextEnabled = true;
       updateAutoNextBtn();
       let targetIdx = 0;
@@ -626,7 +667,23 @@
 
   async function openAndPlayEpisode(idx, autoplay) {
     const ep = currentEpisodes[idx];
-    if (!ep || !playerSection || !audio) return;
+    if (!ep || !playerSection || !audio || isOpeningEpisode) return;
+    // If clicking the SAME currently loaded episode, toggle Play/Pause smoothly!
+    if (audio.getAttribute("data-ep-id") === ep.id && audio.src) {
+      currentIndex = idx;
+      playerSection.hidden = false;
+      if (autoplay) {
+        if (audio.paused) {
+          audio.play().catch(() => {});
+        } else {
+          audio.pause();
+        }
+      }
+      syncPlayButtons();
+      return;
+    }
+    isOpeningEpisode = true;
+    try {
     currentIndex = idx;
     playerSection.hidden = false;
     const pimg = document.getElementById("player-cover");
@@ -694,7 +751,11 @@
     if (autoplay) {
       audio.play().catch(() => announce("Klicke auf Abspielen, um die Wiedergabe zu starten."));
     }
+    syncPlayButtons();
     announce(resumeNeeded ? ("Setze fort bei " + fmtTime(savedPos) + " Min.: " + ep.title) : ("Hörspiel geladen: " + ep.title));
+    } finally {
+      isOpeningEpisode = false;
+    }
   }
 
   function applyFiltersAndRender(shouldAnnounce) {
@@ -754,7 +815,10 @@
       row.className = "controls-row";
       const playBtn = document.createElement("button");
       playBtn.type = "button";
-      playBtn.className = "btn-primary";
+      playBtn.className = "btn-primary btn-ep-play";
+      playBtn.setAttribute("data-ep-id", ep.id || "");
+      playBtn.setAttribute("data-ep-title", ep.title || "Folge");
+      playBtn.setAttribute("aria-pressed", "false");
       playBtn.textContent = ep.title + " abspielen";
       playBtn.addEventListener("click", () => openAndPlayEpisode(idx, true));
       row.appendChild(playBtn);
@@ -773,6 +837,7 @@
       listEl.appendChild(card);
     });
 
+    syncPlayButtons();
     if (shouldAnnounce) {
       announce("Auswahl: " + seriesName + ", " + seasonLabel + " – " + currentEpisodes.length + " Folgen.");
     }
@@ -919,7 +984,7 @@
     audio.addEventListener("play", () => {
       userWantsPlay = true;
       lastAdvanceTime = Date.now();
-      btnPlay.textContent = "Pause";
+      syncPlayButtons();
       notifyNativePlaying(true);
       if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "playing"; } catch (_) {} }
       announce("Wiedergabe läuft.");
@@ -928,14 +993,15 @@
       reconnectRetries = 0;
       reconnecting = false;
       lastAdvanceTime = Date.now();
+      syncPlayButtons();
       notifyNativePlaying(true);
     });
     audio.addEventListener("pause", () => {
-      btnPlay.textContent = "Abspielen";
       if (!reconnecting) {
         userWantsPlay = false;
         notifyNativePlaying(false);
       }
+      syncPlayButtons();
       if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "paused"; } catch (_) {} }
       saveCurrentPos(true);
       announce("Pausiert bei " + fmtTime(audio.currentTime) + " Min.");
