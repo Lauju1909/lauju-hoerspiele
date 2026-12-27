@@ -363,6 +363,179 @@
   const btnOfflineCurrent = document.getElementById("btn-offline-current");
   const btnClearOffline = document.getElementById("btn-clear-offline");
   const offlineStatusEl = document.getElementById("offline-status");
+  const btnAddBookmark = document.getElementById("btn-add-bookmark");
+  const bookmarkList = document.getElementById("bookmark-list");
+  const sleepSelect = document.getElementById("sleep-timer-select");
+  const sleepStatusEl = document.getElementById("sleep-timer-status");
+  const newEpBanner = document.getElementById("new-ep-banner");
+  const newEpText = document.getElementById("new-ep-text");
+  const btnDismissNewEp = document.getElementById("btn-dismiss-new-ep");
+
+  let sleepEndAt = 0;
+  let sleepStopAtEnd = false;
+  let sleepInterval = null;
+  let sleepFadeOrigVol = null;
+
+  function isEpDone(epId) {
+    if (!epId) return false;
+    try { return localStorage.getItem("lh_done_" + epId) === "1"; } catch (_) { return false; }
+  }
+  function setEpDone(epId, done) {
+    if (!epId) return;
+    try {
+      if (done) localStorage.setItem("lh_done_" + epId, "1");
+      else localStorage.removeItem("lh_done_" + epId);
+    } catch (_) {}
+  }
+
+  function getBookmarks(epId) {
+    if (!epId) return [];
+    try {
+      const arr = JSON.parse(localStorage.getItem("lh_bm_" + epId) || "[]");
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) { return []; }
+  }
+  function saveBookmarks(epId, arr) {
+    if (!epId) return;
+    try { localStorage.setItem("lh_bm_" + epId, JSON.stringify(arr)); } catch (_) {}
+  }
+  function renderBookmarks(ep) {
+    if (!bookmarkList) return;
+    bookmarkList.innerHTML = "";
+    if (!ep || !ep.id) return;
+    const bms = getBookmarks(ep.id);
+    if (!bms.length) {
+      const li = document.createElement("li");
+      li.className = "muted";
+      li.textContent = "Noch keine Lesezeichen für diese Folge gespeichert.";
+      bookmarkList.appendChild(li);
+      return;
+    }
+    bms.forEach((bm, i) => {
+      const li = document.createElement("li");
+      li.style.display = "flex";
+      li.style.gap = "0.5rem";
+      li.style.alignItems = "center";
+      const jb = document.createElement("button");
+      jb.type = "button";
+      jb.className = "chapter-btn";
+      jb.style.flex = "1";
+      jb.textContent = (bm.label || "Lesezeichen") + " (" + fmtTime(bm.sec) + " Min.)";
+      jb.addEventListener("click", () => {
+        if (!audio) return;
+        audio.currentTime = Number(bm.sec || 0);
+        audio.play().catch(() => {});
+        updateProgressUI();
+        saveCurrentPos(true);
+        announce("Springe zu Lesezeichen bei " + fmtTime(bm.sec) + " Min.");
+      });
+      const db = document.createElement("button");
+      db.type = "button";
+      db.className = "btn-small";
+      db.textContent = "Löschen";
+      db.setAttribute("aria-label", "Lesezeichen bei " + fmtTime(bm.sec) + " löschen");
+      db.addEventListener("click", () => {
+        const next = getBookmarks(ep.id).filter((_, idx) => idx !== i);
+        saveBookmarks(ep.id, next);
+        renderBookmarks(ep);
+        announce("Lesezeichen gelöscht.");
+      });
+      li.appendChild(jb);
+      li.appendChild(db);
+      bookmarkList.appendChild(li);
+    });
+  }
+  if (btnAddBookmark) {
+    btnAddBookmark.addEventListener("click", () => {
+      const ep = currentEpisodes[currentIndex];
+      if (!ep || !ep.id || !audio) return;
+      const sec = Math.floor(audio.currentTime || 0);
+      const bms = getBookmarks(ep.id);
+      bms.push({ sec, label: "Stelle " + (bms.length + 1) });
+      saveBookmarks(ep.id, bms);
+      renderBookmarks(ep);
+      announce("Lesezeichen gespeichert bei " + fmtTime(sec) + " Min.");
+    });
+  }
+
+  function clearSleepTimer(quiet) {
+    if (sleepInterval) { clearInterval(sleepInterval); sleepInterval = null; }
+    sleepEndAt = 0;
+    sleepStopAtEnd = false;
+    if (sleepFadeOrigVol !== null && audio) {
+      audio.volume = sleepFadeOrigVol;
+      sleepFadeOrigVol = null;
+    }
+    if (sleepSelect) sleepSelect.value = "0";
+    if (sleepStatusEl) sleepStatusEl.textContent = "";
+    if (!quiet) announce("Einschlaf-Timer ausgeschaltet.");
+  }
+  if (sleepSelect) {
+    sleepSelect.addEventListener("change", () => {
+      const val = sleepSelect.value;
+      if (sleepInterval) { clearInterval(sleepInterval); sleepInterval = null; }
+      sleepEndAt = 0;
+      sleepStopAtEnd = false;
+      if (sleepFadeOrigVol !== null && audio) { audio.volume = sleepFadeOrigVol; sleepFadeOrigVol = null; }
+      if (val === "0") {
+        if (sleepStatusEl) sleepStatusEl.textContent = "";
+        announce("Einschlaf-Timer ausgeschaltet.");
+        return;
+      }
+      if (val === "end") {
+        sleepStopAtEnd = true;
+        if (sleepStatusEl) sleepStatusEl.textContent = "Stoppt am Ende dieser Folge.";
+        announce("Einschlaf-Timer: Stoppt am Ende der aktuellen Folge.");
+        return;
+      }
+      const mins = parseInt(val, 10) || 15;
+      sleepEndAt = Date.now() + mins * 60 * 1000;
+      if (sleepStatusEl) sleepStatusEl.textContent = "Noch " + mins + " Min.";
+      announce("Einschlaf-Timer gestartet: " + mins + " Minuten.");
+      sleepInterval = setInterval(() => {
+        const remMs = sleepEndAt - Date.now();
+        if (remMs <= 0) {
+          if (audio) audio.pause();
+          clearSleepTimer(true);
+          announce("Einschlaf-Timer abgelaufen – Wiedergabe sanft pausiert.");
+          return;
+        }
+        if (remMs <= 10000 && audio && !audio.paused) {
+          if (sleepFadeOrigVol === null) sleepFadeOrigVol = audio.volume;
+          audio.volume = Math.max(0.02, sleepFadeOrigVol * (remMs / 10000));
+        }
+        if (sleepStatusEl) sleepStatusEl.textContent = "Noch " + fmtTime(Math.ceil(remMs / 1000)) + " Min.";
+      }, 1000);
+    });
+  }
+  if (btnDismissNewEp && newEpBanner) {
+    btnDismissNewEp.addEventListener("click", () => { newEpBanner.hidden = true; });
+  }
+  function checkNewEpisodes(eps) {
+    if (!Array.isArray(eps) || !eps.length) return;
+    try {
+      const raw = localStorage.getItem("lh_known_ep_ids");
+      const currentIds = eps.map((e) => e.id).filter(Boolean);
+      if (!raw) {
+        localStorage.setItem("lh_known_ep_ids", JSON.stringify(currentIds));
+        return;
+      }
+      const known = new Set(JSON.parse(raw));
+      const fresh = eps.filter((e) => e.id && !known.has(e.id));
+      if (fresh.length > 0) {
+        const names = fresh.slice(0, 3).map((e) => e.title).join(", ") + (fresh.length > 3 ? " und weitere" : "");
+        if (newEpBanner && newEpText) {
+          newEpText.textContent = fresh.length + " neue Folge(n): " + names;
+          newEpBanner.hidden = false;
+        }
+        announce("Neu verfügbar: " + names);
+        if ("Notification" in window && Notification.permission === "granted") {
+          try { new Notification("Lauju Hörspiele – Neue Folge!", { body: names }); } catch (_) {}
+        }
+        localStorage.setItem("lh_known_ep_ids", JSON.stringify(currentIds));
+      }
+    } catch (_) {}
+  }
 
   function updateAutoNextBtn() {
     if (!btnAutoNext) return;
@@ -720,6 +893,7 @@
     }
     updateMediaSession(ep);
     updateProgressUI();
+    renderBookmarks(ep);
 
     if (chapterList) {
       chapterList.innerHTML = "";
@@ -809,7 +983,9 @@
       const meta = document.createElement("p");
       meta.className = "muted";
       const sp = getSavedPos(ep.id);
-      meta.textContent = "Laufzeit: " + (ep.duration_text || "—") + (sp > 5 ? (" · Bereits gehört: " + fmtTime(sp) + " Min.") : "") + " · Technik-Test von Lauju";
+      const done = isEpDone(ep.id);
+      const statusBadge = done ? "Fertig gehört" : (sp > 5 ? ("Fortsetzen ab " + fmtTime(sp) + " Min.") : "Neu");
+      meta.textContent = "Status: " + statusBadge + " · Laufzeit: " + (ep.duration_text || "—");
 
       const row = document.createElement("div");
       row.className = "controls-row";
@@ -829,6 +1005,19 @@
       offBtn.textContent = offlineUrls.has(ep.audio_url) ? "Offline gespeichert (Löschen)" : "Offline speichern";
       offBtn.addEventListener("click", () => toggleOfflineEpisode(ep));
       row.appendChild(offBtn);
+
+      const doneBtn = document.createElement("button");
+      doneBtn.type = "button";
+      doneBtn.className = "btn-small";
+      doneBtn.textContent = done ? "Als ungehört markieren" : "Als gehört markieren";
+      doneBtn.addEventListener("click", () => {
+        const nextDone = !isEpDone(ep.id);
+        setEpDone(ep.id, nextDone);
+        if (!nextDone) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
+        applyFiltersAndRender(false);
+        announce(ep.title + (nextDone ? " als gehört markiert." : " als ungehört markiert."));
+      });
+      row.appendChild(doneBtn);
 
       card.appendChild(h3);
       card.appendChild(desc);
@@ -853,6 +1042,7 @@
     const tH = document.getElementById("tab-hotels");
     if (tS) tS.textContent = "Reiter 1: Sternenarche Asträa (" + sCount + ")";
     if (tH) tH.textContent = "Reiter 2: Laurins Hotels (" + hCount + ")";
+    checkNewEpisodes(allEpisodes);
     applyFiltersAndRender(false);
   }
 
@@ -1034,8 +1224,18 @@
     }, 4000);
     audio.addEventListener("ended", () => {
       const ep = currentEpisodes[currentIndex];
-      if (ep && ep.id) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
+      if (ep && ep.id) {
+        setEpDone(ep.id, true);
+        try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {}
+      }
+      if (sleepStopAtEnd) {
+        clearSleepTimer(true);
+        applyFiltersAndRender(false);
+        announce("Folge beendet – Einschlaf-Timer hat gestoppt.");
+        return;
+      }
       if (!autoNextEnabled) {
+        applyFiltersAndRender(false);
         announce("Folge beendet.");
         return;
       }
@@ -1096,6 +1296,34 @@
   if (btnPrevEp) btnPrevEp.addEventListener("click", () => { if (currentIndex > 0) openAndPlayEpisode(currentIndex - 1, true); });
   if (btnNextEp) btnNextEp.addEventListener("click", () => { if (currentIndex < currentEpisodes.length - 1) openAndPlayEpisode(currentIndex + 1, true); });
   if (audio && speedSelect) speedSelect.addEventListener("change", () => { audio.playbackRate = parseFloat(speedSelect.value) || 1.0; announce("Tempo: " + speedSelect.value + "x"); });
+
+  // Global keyboard shortcuts (Space = Play/Pause, Arrows = Seek/Volume, M = Mute)
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : "";
+    if (tag === "input" || tag === "textarea" || tag === "select" || tag === "button" || tag === "a") return;
+    if (!audio || !audio.src) return;
+    if (e.code === "Space") {
+      e.preventDefault();
+      audio.paused ? audio.play().catch(() => {}) : audio.pause();
+    } else if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      audio.currentTime = Math.max(0, (audio.currentTime || 0) - skipStepSec);
+      updateProgressUI(); saveCurrentPos(true);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      const dur = (audio.duration && isFinite(audio.duration)) ? audio.duration : (audio.currentTime + skipStepSec);
+      audio.currentTime = Math.min(dur, (audio.currentTime || 0) + skipStepSec);
+      updateProgressUI(); saveCurrentPos(true);
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      applyVolume((volSlider ? parseInt(volSlider.value, 10) : 100) + 5, false);
+    } else if (e.key === "ArrowDown") {
+      e.preventDefault();
+      applyVolume((volSlider ? parseInt(volSlider.value, 10) : 100) - 5, false);
+    } else if (e.key === "m" || e.key === "M") {
+      if (btnMute) btnMute.click();
+    }
+  });
 
   const refBtn = document.getElementById("btn-refresh");
   if (refBtn) refBtn.addEventListener("click", loadCatalog);

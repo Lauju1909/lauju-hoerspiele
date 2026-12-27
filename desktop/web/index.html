@@ -117,6 +117,14 @@
       </div>
     </section>
 
+    <section id="new-ep-banner" class="card update-box" hidden role="status" aria-live="polite">
+      <h2>Neue Hörspiel-Folgen verfügbar!</h2>
+      <p id="new-ep-text"></p>
+      <div class="controls-row">
+        <button type="button" id="btn-dismiss-new-ep" class="btn-small">Hinweis schließen</button>
+      </div>
+    </section>
+
     <section id="serien-auswahl" class="card" aria-labelledby="serien-heading">
       <h2 id="serien-heading">Serie &amp; Staffel auswählen</h2>
       <div class="series-tabs" role="tablist" aria-label="Hörspiel-Serie umschalten">
@@ -174,6 +182,21 @@
           </select>
         </label>
         <button type="button" id="btn-offline-current" class="btn-secondary">Offline speichern</button>
+        <button type="button" id="btn-add-bookmark" class="btn-secondary">Lesezeichen setzen</button>
+      </div>
+
+      <div class="jump-row" role="group" aria-label="Einschlaf-Timer">
+        <label for="sleep-timer-select">Einschlaf-Timer:
+          <select id="sleep-timer-select">
+            <option value="0" selected>Aus</option>
+            <option value="15">15 Minuten</option>
+            <option value="30">30 Minuten</option>
+            <option value="45">45 Minuten</option>
+            <option value="60">60 Minuten</option>
+            <option value="end">Am Ende der Folge stoppen</option>
+          </select>
+        </label>
+        <span id="sleep-timer-status" class="muted" aria-live="polite"></span>
       </div>
 
       <div class="jump-row" role="group" aria-label="Direkt zu einer Minute springen">
@@ -193,6 +216,9 @@
         <button type="button" id="btn-mute" class="btn-small" aria-pressed="false">Stumm</button>
       </div>
 
+      <h3>Meine Lesezeichen (dieser Folge)</h3>
+      <ul id="bookmark-list" class="chapter-list" aria-label="Gespeicherte Lesezeichen"></ul>
+
       <h3>Kapitel direkt anspringen</h3>
       <ol id="chapter-list" class="chapter-list"></ol>
 
@@ -201,6 +227,42 @@
         <p id="player-ai-note"></p>
         <p id="player-credits" class="muted"></p>
       </div>
+    </section>
+
+    <section id="figuren-welt" class="card" aria-labelledby="figuren-heading">
+      <h2 id="figuren-heading">Wer ist wer? Figuren &amp; Welten</h2>
+      <details>
+        <summary><strong>Sternenarche Asträa – Crew, Verbündete &amp; Gegner</strong></summary>
+        <ul>
+          <li><strong>Kommandant Aurelius Thorn:</strong> Besonnener Befehlshaber der Sternenarche Asträa auf der Suche nach der sagenhaften dreizehnten Welt Erde.</li>
+          <li><strong>Oberst Hagen Brenner:</strong> Erfahrener erster Offizier mit rauem Herz und scharfem Taktikverstand.</li>
+          <li><strong>Hauptmann Kassian Brandt &amp; Leutnant Tarek Voss:</strong> Mutige Piloten der Goldstaffel in ihren Falke-Jägern.</li>
+          <li><strong>Leutnant Mara Lindholm:</strong> Brillante Sensor- und Kommunikationsoffizierin an Bord der Asträa.</li>
+          <li><strong>Kapitänin Hanna Bergmann &amp; Dr. Soren:</strong> Stimme der 222 Zivilschiffe (Nordstern) und Chefarzt der Flotte.</li>
+          <li><strong>Dr. Clara Lindner &amp; General Markus Falkenberg (Staffel 2):</strong> Radioastronomin in den Alpen und Befehlshaber der irdischen Verteidigung.</li>
+          <li><strong>Kanzler Malakor, Chrom-Legion &amp; Architekt Omega:</strong> Der Verräter von Valtar und das unerbittliche Maschinen-Imperium.</li>
+        </ul>
+      </details>
+      <details style="margin-top:0.6rem;">
+        <summary><strong>Laurins Hotels – Fünf Sterne für alle: Familie, Freunde &amp; Orte</strong></summary>
+        <ul>
+          <li><strong>Laurin Richter (36):</strong> Herzlicher Chef einer bezahlbaren 5-Sterne-Hotelkette mit Standorten in Iserlohn, Dortmund (inkl. Regionalflughafen), Viernau im Thüringer Wald, Paris und Varadero auf Kuba.</li>
+          <li><strong>Lisa &amp; Leon (beide 10, Zwillinge):</strong> Laurins clevere, mutige Kinder und begeisterte Juniordetektive.</li>
+          <li><strong>Felix (11, aus Paris) &amp; Pedro (11, aus Varadero):</strong> Laurins Patenkind und ihr bester Freund auf Kuba – zusammen das unschlagbare Vierer-Team.</li>
+          <li><strong>Oma Brigitte Müller (Chefköchin) &amp; Opa Dieter Müller (Gärtner):</strong> Herz und Seele der Hotels – weltbeste Küche und immer ein liebevoller Witz auf Lager!</li>
+          <li><strong>Leonhard &amp; Kommissarin Katja Berg:</strong> Laurins treuer Stellvertreter und die zuverlässige Partnerin bei der Polizei.</li>
+          <li><strong>Abuela Rosa &amp; Viktor Kröger:</strong> Pedros warmherzige Großmutter in der Küche von Varadero – und der skrupellose Luxus-Investor als Gegenspieler.</li>
+        </ul>
+      </details>
+      <details style="margin-top:0.6rem;">
+        <summary><strong>Zentrale Lizenz-, Musik- &amp; KI-Übersicht</strong></summary>
+        <ul>
+          <li><strong>KI-Transparenz (EU AI Act Art. 50):</strong> Alle Sprecherstimmen (Gemini Live Native Audio) und Titelmelodien wurden mit KI erstellt.</li>
+          <li><strong>Musik:</strong> Eigene Titelmelodien (Suno Pro Plan, Lauju) sowie orchestrale Filmmusik von Scott Buckley (CC-BY 4.0, www.scottbuckley.com.au).</li>
+          <li><strong>Soundeffekte (SFX):</strong> ElevenLabs Sound Effects v3 (Starter Commercial License), Mixkit Free License, Work With Sounds (CC BY 4.0) und CC0 / Public Domain.</li>
+          <li><strong>Tastaturkürzel (Windows &amp; Web):</strong> Leertaste = Abspielen/Pause · Pfeil links/rechts = zurück/vor · Pfeil hoch/runter = Lautstärke · M = Stumm.</li>
+        </ul>
+      </details>
     </section>
   </main>
 
