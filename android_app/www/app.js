@@ -836,42 +836,115 @@
   }
 
   if (audio && btnPlay) {
-    btnPlay.addEventListener("click", () => { audio.paused ? audio.play().catch(() => {}) : audio.pause(); });
+    let userWantsPlay = false;
+    let reconnectRetries = 0;
+    let reconnecting = false;
+    let lastAdvanceTime = Date.now();
+    let lastObservedPos = -1;
+
+    function notifyNativePlaying(playing) {
+      try {
+        const ep = currentEpisodes[currentIndex];
+        const title = ep ? ep.title : "Lauju Hörspiele";
+        if (window.LaujuNative && typeof window.LaujuNative.setPlaying === "function") {
+          window.LaujuNative.setPlaying(!!playing, title);
+        }
+      } catch (_) {}
+    }
+
+    function recoverPlayback(reason) {
+      const ep = currentEpisodes[currentIndex];
+      if (!userWantsPlay || !ep || !ep.audio_url || reconnecting || reconnectRetries >= 10) return;
+      const resumeAt = Math.max(audio.currentTime || 0, getSavedPos(ep.id));
+      reconnecting = true;
+      reconnectRetries++;
+      announce("Verbindung kurz unterbrochen (" + reason + ") – verbinde bei " + fmtTime(resumeAt) + " Min. neu…");
+      const delayMs = Math.min(5000, 700 * reconnectRetries);
+      setTimeout(async () => {
+        try {
+          const isOff = offlineUrls.has(ep.audio_url);
+          if (isOff) {
+            const resolved = await resolvePlayableUrl(ep.audio_url);
+            audio.src = resolved.src;
+          } else {
+            const baseSrc = ep.audio_url.split("?")[0];
+            audio.src = baseSrc + "?r=" + Date.now();
+          }
+          audio.load();
+          audio.addEventListener("loadedmetadata", () => {
+            try { audio.currentTime = resumeAt; } catch (_) {}
+            updateProgressUI();
+            reconnecting = false;
+            lastAdvanceTime = Date.now();
+            if (userWantsPlay) audio.play().catch(() => {});
+          }, { once: true });
+        } catch (_) {
+          reconnecting = false;
+        }
+      }, delayMs);
+    }
+
+    btnPlay.addEventListener("click", () => {
+      if (audio.paused) {
+        userWantsPlay = true;
+        reconnectRetries = 0;
+        lastAdvanceTime = Date.now();
+        audio.play().catch(() => {});
+      } else {
+        userWantsPlay = false;
+        audio.pause();
+      }
+    });
     audio.addEventListener("play", () => {
+      userWantsPlay = true;
+      lastAdvanceTime = Date.now();
       btnPlay.textContent = "Pause";
+      notifyNativePlaying(true);
       if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "playing"; } catch (_) {} }
       announce("Wiedergabe läuft.");
     });
+    audio.addEventListener("playing", () => {
+      reconnectRetries = 0;
+      reconnecting = false;
+      lastAdvanceTime = Date.now();
+      notifyNativePlaying(true);
+    });
     audio.addEventListener("pause", () => {
       btnPlay.textContent = "Abspielen";
+      if (!reconnecting) {
+        userWantsPlay = false;
+        notifyNativePlaying(false);
+      }
       if ("mediaSession" in navigator) { try { navigator.mediaSession.playbackState = "paused"; } catch (_) {} }
       saveCurrentPos(true);
       announce("Pausiert bei " + fmtTime(audio.currentTime) + " Min.");
     });
     audio.addEventListener("timeupdate", () => {
+      const cur = audio.currentTime || 0;
+      if (Math.abs(cur - lastObservedPos) > 0.2) {
+        lastObservedPos = cur;
+        lastAdvanceTime = Date.now();
+      }
       updateProgressUI();
       saveCurrentPos(false);
     });
     audio.addEventListener("loadedmetadata", () => updateProgressUI());
-    let reconnectRetries = 0;
-    audio.addEventListener("playing", () => { reconnectRetries = 0; });
-    audio.addEventListener("error", () => {
-      const ep = currentEpisodes[currentIndex];
-      if (!ep || !ep.audio_url || reconnectRetries >= 3) return;
-      const resumeAt = Math.max(audio.currentTime || 0, getSavedPos(ep.id));
-      reconnectRetries++;
-      announce("Verbindung kurz unterbrochen – verbinde bei " + fmtTime(resumeAt) + " Min. neu…");
-      const baseSrc = ep.audio_url.split("?")[0];
+    audio.addEventListener("error", () => recoverPlayback("Netzwerk"));
+    audio.addEventListener("stalled", () => {
       setTimeout(() => {
-        audio.src = baseSrc + "?r=" + Date.now();
-        audio.load();
-        audio.addEventListener("loadedmetadata", () => {
-          try { audio.currentTime = resumeAt; } catch (_) {}
-          updateProgressUI();
-          audio.play().catch(() => {});
-        }, { once: true });
-      }, 900);
+        if (userWantsPlay && !audio.paused && Date.now() - lastAdvanceTime > 8000) {
+          recoverPlayback("Puffer-Pause");
+        }
+      }, 8500);
     });
+    // Live Watchdog: detects silent WebView/network freeze after 12s and auto-recovers seamlessly!
+    setInterval(() => {
+      if (userWantsPlay && !reconnecting && audio.src && !audio.ended) {
+        if (Date.now() - lastAdvanceTime > 12000) {
+          recoverPlayback("Auto-Reconnect");
+        }
+      }
+    }, 4000);
     audio.addEventListener("ended", () => {
       const ep = currentEpisodes[currentIndex];
       if (ep && ep.id) { try { localStorage.removeItem("lh_pos_" + ep.id); } catch (_) {} }
