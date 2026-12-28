@@ -29,8 +29,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
-import android.media.AudioAttributes;
-import android.media.AudioFocusRequest;
 import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
@@ -51,8 +49,6 @@ public class AudioKeepAliveService extends Service {{
     private PowerManager.WakeLock wakeLock;
     private WifiManager.WifiLock wifiLock;
     private MediaSession mediaSession;
-    private AudioManager audioManager;
-    private AudioFocusRequest focusRequest;
     private boolean currentPlaying = false;
     private String currentTitle = "Laujus Hörspiele";
     private boolean noisyRegistered = false;
@@ -66,17 +62,10 @@ public class AudioKeepAliveService extends Service {{
         }}
     }};
 
-    private final AudioManager.OnAudioFocusChangeListener focusListener = focusChange -> {{
-        if (focusChange == AudioManager.AUDIOFOCUS_LOSS || focusChange == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {{
-            MainActivity.dispatchMediaAction("pause");
-        }}
-    }};
-
     @Override
     public void onCreate() {{
         super.onCreate();
         createChannel();
-        audioManager = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         setupMediaSession();
         try {{
             IntentFilter f = new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY);
@@ -177,24 +166,10 @@ public class AudioKeepAliveService extends Service {{
         mediaSession.setActive(true);
     }}
 
-    private void requestFocus() {{
-        if (audioManager == null) return;
-        try {{
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
-                AudioAttributes attrs = new AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build();
-                focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                        .setAudioAttributes(attrs)
-                        .setOnAudioFocusChangeListener(focusListener)
-                        .build();
-                audioManager.requestAudioFocus(focusRequest);
-            }} else {{
-                audioManager.requestAudioFocus(focusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
-            }}
-        }} catch (Exception ignored) {{}}
-    }}
+    // IMPORTANT: Do NOT call audioManager.requestAudioFocus() here!
+    // Chromium Android WebView manages its own AudioFocus for HTML5 <audio>;
+    // requesting AUDIOFOCUS_GAIN from this service steals focus from WebView
+    // and causes <audio> to pause immediately after ~0.3s!
 
     private void updateSessionState(boolean playing, String title) {{
         if (mediaSession == null) return;
@@ -244,9 +219,6 @@ public class AudioKeepAliveService extends Service {{
         String t = intent != null ? intent.getStringExtra("title") : null;
         if (t != null && !t.isEmpty()) {{
             currentTitle = t;
-        }}
-        if (currentPlaying) {{
-            requestFocus();
         }}
         updateSessionState(currentPlaying, currentTitle);
 
@@ -318,11 +290,6 @@ public class AudioKeepAliveService extends Service {{
             if (mediaSession != null) {{
                 mediaSession.setActive(false);
                 mediaSession.release();
-            }}
-        }} catch (Exception ignored) {{}}
-        try {{
-            if (audioManager != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {{
-                audioManager.abandonAudioFocusRequest(focusRequest);
             }}
         }} catch (Exception ignored) {{}}
         try {{ if (wakeLock != null && wakeLock.isHeld()) wakeLock.release(); }} catch (Exception ignored) {{}}
