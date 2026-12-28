@@ -711,7 +711,40 @@
         }
       } catch (_) {}
     }
-    return { src: url, isOffline: false };
+    const sep = url.includes("?") ? "&" : "?";
+    return { src: `${url}${sep}v=${audioCacheBust}`, isOffline: false };
+  }
+
+  let audioCacheBust = Date.now();
+
+  async function clearAllDownloadsAndRefreshLatest() {
+    announce("Lösche alle Offline-Downloads und lade die neuesten Folgen vom Server …");
+    try { player.pause(); } catch (_) {}
+    if ("caches" in window) {
+      try {
+        await caches.delete(OFFLINE_CACHE);
+        const keys = await caches.keys();
+        for (const k of keys) {
+          if (k.toLowerCase().includes("lauju") || k.toLowerCase().includes("audio") || k.toLowerCase().includes("offline")) {
+            await caches.delete(k);
+          }
+        }
+      } catch (_) {}
+    }
+    audioCacheBust = Date.now();
+    await refreshOfflineList();
+    await loadCatalog();
+    applyFiltersAndRender(false);
+    announce("Fertig! Alle Offline-Downloads wurden gelöscht und die neuesten Folgen wurden frisch vom Server geladen.");
+  }
+
+  const btnClearAndRefresh = document.getElementById("btn-clear-and-refresh");
+  const btnClearAndRefreshTop = document.getElementById("btn-clear-and-refresh-top");
+  if (btnClearAndRefresh) {
+    btnClearAndRefresh.addEventListener("click", clearAllDownloadsAndRefreshLatest);
+  }
+  if (btnClearAndRefreshTop) {
+    btnClearAndRefreshTop.addEventListener("click", clearAllDownloadsAndRefreshLatest);
   }
 
   if (btnClearOffline) {
@@ -719,6 +752,7 @@
       if ("caches" in window) {
         try { await caches.delete(OFFLINE_CACHE); } catch (_) {}
       }
+      audioCacheBust = Date.now();
       await refreshOfflineList();
       applyFiltersAndRender(false);
       announce("Alle Offline-Folgen wurden gelöscht.");
