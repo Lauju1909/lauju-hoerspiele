@@ -1609,7 +1609,6 @@
         fbRecTimer = setInterval(() => {
           const secs = Math.floor((Date.now() - fbRecStart) / 1000);
           btnFbRecord.textContent = "Aufnahme stoppen (" + fmtTime(secs) + ")";
-          if (secs >= 300) stopFbRecording();
         }, 500);
       } catch (e) {
         stopFbRecording();
