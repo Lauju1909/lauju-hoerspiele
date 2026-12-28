@@ -310,6 +310,11 @@
   let offlineUrls = new Set();
   let activeBlobUrl = null;
   let isOpeningEpisode = false;
+  let userWantsPlay = false;
+  let reconnectRetries = 0;
+  let reconnecting = false;
+  let lastAdvanceTime = Date.now();
+  let lastObservedPos = -1;
   const OFFLINE_CACHE = "lauju-offline-v1";
 
   function syncPlayButtons() {
@@ -419,19 +424,26 @@
   function switchProfile(newId) {
     if (!profilesList.some((p) => p.id === newId) || newId === activeProfileId) return;
     saveCurrentPos(true);
-    if (audio && !audio.paused) audio.pause();
+    userWantsPlay = false;
+    reconnecting = false;
+    reconnectRetries = 0;
+    lastSavedSec = -1;
+    if (audio) {
+      try { audio.pause(); } catch (_) {}
+      audio.removeAttribute("data-ep-id");
+      audio.removeAttribute("src");
+      try { audio.load(); } catch (_) {}
+    }
+    currentIndex = -1;
+    if (playerSection) playerSection.hidden = true;
+    const stickyBar = document.getElementById("sticky-mini-player");
+    if (stickyBar) stickyBar.hidden = true;
     activeProfileId = newId;
     try { localStorage.setItem("lh_active_profile", activeProfileId); } catch (_) {}
     renderProfilesUI();
     applyFiltersAndRender(false);
-    const curEp = currentEpisodes[currentIndex];
-    if (curEp && audio && audio.src) {
-      const nextPos = getSavedPos(curEp.id);
-      try { audio.currentTime = nextPos; } catch (_) {}
-      updateProgressUI();
-      renderBookmarks(curEp);
-    }
-    announce("Profil gewechselt zu " + getActiveProfileName() + ". Eigene Hörpositionen sind aktiv.");
+    syncPlayButtons();
+    announce("Profil gewechselt zu " + getActiveProfileName() + ". Eigene Hörpositionen sind aktiv – wähle jetzt eine Folge zum Abspielen.");
   }
   renderProfilesUI();
   if (profileSelect) {
@@ -929,14 +941,18 @@
   async function openAndPlayEpisode(idx, autoplay) {
     const ep = currentEpisodes[idx];
     if (!ep || !playerSection || !audio || isOpeningEpisode) return;
-    // If clicking the SAME currently loaded episode, toggle Play/Pause smoothly!
-    if (audio.getAttribute("data-ep-id") === ep.id && audio.src) {
+    // If clicking the SAME currently loaded & healthy episode, toggle Play/Pause smoothly!
+    if (audio.getAttribute("data-ep-id") === ep.id && audio.src && !audio.error && audio.readyState > 0) {
       currentIndex = idx;
       playerSection.hidden = false;
       if (autoplay) {
         if (audio.paused) {
-          audio.play().catch(() => {});
+          userWantsPlay = true;
+          reconnectRetries = 0;
+          lastAdvanceTime = Date.now();
+          audio.play().catch(() => announce("Klicke im Player auf Abspielen, um die Wiedergabe zu starten."));
         } else {
+          userWantsPlay = false;
           audio.pause();
         }
       }
@@ -946,12 +962,15 @@
     isOpeningEpisode = true;
     try {
     currentIndex = idx;
+    lastSavedSec = -1;
+    reconnectRetries = 0;
+    reconnecting = false;
     playerSection.hidden = false;
     const pimg = document.getElementById("player-cover");
     if (pimg && ep.cover_url) { pimg.src = ep.cover_url; pimg.alt = "Titelbild zu " + ep.title; pimg.hidden = false; }
     document.getElementById("player-title").textContent = ep.title;
     const isOff = offlineUrls.has(ep.audio_url);
-    document.getElementById("player-subtitle").textContent = "Laufzeit: " + (ep.duration_text || "—") + (isOff ? " · Offline verfügbar" : "") + " · Technik-Test von Lauju";
+    document.getElementById("player-subtitle").textContent = "Laufzeit: " + (ep.duration_text || "—") + (isOff ? " · Offline verfügbar" : "");
     if (btnOfflineCurrent) btnOfflineCurrent.textContent = isOff ? "Offline gespeichert (Löschen)" : "Offline speichern";
     const aiEl = document.getElementById("player-ai-note");
     if (aiEl) aiEl.textContent = ep.ai_disclosure || "";
@@ -966,20 +985,24 @@
 
     const savedPos = getSavedPos(ep.id);
     const resumeNeeded = savedPos > 5 && (!ep.duration_sec || savedPos < ep.duration_sec - 15);
-    if (audio.getAttribute("data-ep-id") !== ep.id) {
+    // Keep Android WebView user-gesture synchronous when streaming online (no unnecessary await)!
+    let targetSrc = ep.audio_url;
+    if (isOff) {
       const resolved = await resolvePlayableUrl(ep.audio_url);
-      audio.setAttribute("data-ep-id", ep.id || "");
-      audio.src = resolved.src;
-      audio.load();
-      if (resumeNeeded) {
-        const applyResume = () => {
-          try { audio.currentTime = savedPos; } catch (_) {}
-          updateProgressUI();
-        };
-        audio.addEventListener("loadedmetadata", applyResume, { once: true });
-      }
-    } else if (resumeNeeded && audio.currentTime < 3) {
-      try { audio.currentTime = savedPos; } catch (_) {}
+      targetSrc = resolved.src;
+    } else if (activeBlobUrl) {
+      try { URL.revokeObjectURL(activeBlobUrl); } catch (_) {}
+      activeBlobUrl = null;
+    }
+    audio.setAttribute("data-ep-id", ep.id || "");
+    audio.src = targetSrc;
+    audio.load();
+    if (resumeNeeded) {
+      const applyResume = () => {
+        try { audio.currentTime = savedPos; } catch (_) {}
+        updateProgressUI();
+      };
+      audio.addEventListener("loadedmetadata", applyResume, { once: true });
     }
     updateMediaSession(ep);
     updateProgressUI();
@@ -1001,6 +1024,7 @@
         b.appendChild(sp2);
         b.addEventListener("click", () => {
           audio.currentTime = Number(ch.start_sec || 0);
+          userWantsPlay = true;
           audio.play().catch(() => {});
           updateProgressUI();
           saveCurrentPos(true);
@@ -1015,6 +1039,8 @@
     if (stickyBar) stickyBar.hidden = false;
     playerSection.scrollIntoView({ behavior: "smooth", block: "start" });
     if (autoplay) {
+      userWantsPlay = true;
+      lastAdvanceTime = Date.now();
       audio.play().catch(() => announce("Klicke auf Abspielen, um die Wiedergabe zu starten."));
     }
     syncPlayButtons();
@@ -1205,12 +1231,6 @@
   }
 
   if (audio && btnPlay) {
-    let userWantsPlay = false;
-    let reconnectRetries = 0;
-    let reconnecting = false;
-    let lastAdvanceTime = Date.now();
-    let lastObservedPos = -1;
-
     function notifyNativePlaying(playing) {
       try {
         const ep = currentEpisodes[currentIndex];
