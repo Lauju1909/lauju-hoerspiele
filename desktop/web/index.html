@@ -32,6 +32,7 @@
     <a href="#player-section">Direkt zum Player (Pause, Vor, Zurück)</a>
     <a href="#serien-auswahl">Zur Serien- und Staffel-Auswahl</a>
     <a href="#episoden">Zur Hörspiel-Liste</a>
+    <a href="#feedback-ideen">Zu Feedback &amp; Ideen (Text oder Sprachnachricht)</a>
     <a href="#einstellungen-section">Zu den Einstellungen</a>
   </nav>
 
@@ -267,6 +268,41 @@
         </div>
       </div>
       <div id="episode-list" class="episode-list" role="list"></div>
+    </section>
+
+    <section id="feedback-ideen" class="card" aria-labelledby="fb-heading">
+      <details class="player-more" id="fb-details">
+        <summary><span id="fb-heading">Feedback &amp; Ideen senden (Text oder Sprachnachricht)</span></summary>
+        <p class="muted">Hast du eine neue Idee für eine Folge, einen Wunsch oder ein Feedback? Schreib es einfach auf oder sprich direkt eine Sprachnachricht ein – alles wird direkt auf deinem Server gespeichert!</p>
+        <div class="jump-row">
+          <label for="fb-type">Art der Nachricht:
+            <select id="fb-type">
+              <option value="idee" selected>Idee für neue Folgen</option>
+              <option value="feedback">Allgemeines Feedback</option>
+              <option value="fehler">Fehlermeldung</option>
+            </select>
+          </label>
+        </div>
+        <div class="jump-row">
+          <label for="fb-author">Dein Name (optional):
+            <input type="text" id="fb-author" maxlength="48" placeholder="z. B. Lauri" style="padding:0.45rem;min-width:12rem;">
+          </label>
+        </div>
+        <div style="margin-top:0.7rem;">
+          <label for="fb-message" style="display:block;font-weight:700;margin-bottom:0.35rem;">Deine Nachricht oder Idee als Text (optional, wenn du sprichst):</label>
+          <textarea id="fb-message" rows="4" maxlength="3500" placeholder="Schreibe hier deine Idee oder dein Feedback…" style="width:100%;padding:0.6rem;font-size:1rem;border-radius:10px;border:2px solid var(--border, #334);background:var(--bg, #0b1222);color:var(--text, #f5f7ff);"></textarea>
+        </div>
+        <div class="controls-row" style="margin-top:0.8rem;" role="group" aria-label="Sprachnachricht aufnehmen">
+          <button type="button" id="btn-fb-record" class="btn-secondary" aria-pressed="false">Sprachnachricht aufnehmen</button>
+          <button type="button" id="btn-fb-clear-voice" class="btn-small" hidden>Sprachnachricht verwerfen</button>
+        </div>
+        <p id="fb-voice-status" class="muted" aria-live="polite" style="margin-top:0.4rem;"></p>
+        <audio id="fb-voice-preview" controls hidden style="width:100%;margin-top:0.4rem;"></audio>
+        <div class="controls-row" style="margin-top:0.9rem;">
+          <button type="button" id="btn-fb-send" class="btn-primary">Idee / Feedback an Server senden</button>
+        </div>
+        <p id="fb-send-status" class="muted" aria-live="polite" style="margin-top:0.5rem;font-weight:700;"></p>
+      </details>
     </section>
 
     <section id="test-hinweis" class="card notice-box" role="note" aria-labelledby="notice-title">

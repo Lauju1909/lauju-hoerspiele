@@ -338,6 +338,19 @@ public class MainActivity extends BridgeActivity {{
 
     public class LaujuNativeBridge {{
         @JavascriptInterface
+        public void requestMicPermission() {{
+            runOnUiThread(() -> {{
+                try {{
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {{
+                            requestPermissions(new String[]{{android.Manifest.permission.RECORD_AUDIO}}, 1910);
+                        }}
+                    }}
+                }} catch (Exception ignored) {{}}
+            }});
+        }}
+
+        @JavascriptInterface
         public void setPlaying(boolean playing, String title) {{
             isAudioPlaying = playing;
             if (playing) hasEverPlayed = true;
@@ -405,6 +418,8 @@ def main():
         '    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />',
         '    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />',
         '    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />',
+        '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+        '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
     ]
     missing_perms = [p for p in perms if p.strip() not in s]
     if missing_perms:

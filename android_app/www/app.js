@@ -1519,6 +1519,163 @@
     }
   });
 
+  // Feedback & Ideas (Text or Voice Message -> saved directly on Contabo VPS!)
+  const FB_API_URL = "https://lauju.185-133-50-189.sslip.io/api/feedback";
+  const fbType = document.getElementById("fb-type");
+  const fbAuthor = document.getElementById("fb-author");
+  const fbMessage = document.getElementById("fb-message");
+  const btnFbRecord = document.getElementById("btn-fb-record");
+  const btnFbClearVoice = document.getElementById("btn-fb-clear-voice");
+  const fbVoiceStatus = document.getElementById("fb-voice-status");
+  const fbVoicePreview = document.getElementById("fb-voice-preview");
+  const btnFbSend = document.getElementById("btn-fb-send");
+  const fbSendStatus = document.getElementById("fb-send-status");
+
+  let fbRecorder = null;
+  let fbStream = null;
+  let fbChunks = [];
+  let fbAudioBlob = null;
+  let fbPreviewUrl = null;
+  let fbRecStart = 0;
+  let fbRecTimer = null;
+
+  function resetFbVoice() {
+    fbAudioBlob = null;
+    fbChunks = [];
+    if (fbPreviewUrl) { try { URL.revokeObjectURL(fbPreviewUrl); } catch (_) {} fbPreviewUrl = null; }
+    if (fbVoicePreview) { fbVoicePreview.hidden = true; fbVoicePreview.removeAttribute("src"); }
+    if (btnFbClearVoice) btnFbClearVoice.hidden = true;
+    if (fbVoiceStatus) fbVoiceStatus.textContent = "";
+  }
+
+  function stopFbRecording() {
+    if (fbRecTimer) { clearInterval(fbRecTimer); fbRecTimer = null; }
+    if (fbRecorder && fbRecorder.state !== "inactive") {
+      try { fbRecorder.stop(); } catch (_) {}
+    }
+    if (fbStream) {
+      try { fbStream.getTracks().forEach((t) => t.stop()); } catch (_) {}
+      fbStream = null;
+    }
+    if (btnFbRecord) {
+      btnFbRecord.textContent = "Sprachnachricht aufnehmen";
+      btnFbRecord.setAttribute("aria-pressed", "false");
+    }
+  }
+
+  if (btnFbRecord) {
+    btnFbRecord.addEventListener("click", async () => {
+      if (fbRecorder && fbRecorder.state === "recording") {
+        stopFbRecording();
+        announce("Sprachnachricht gestoppt.");
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === "undefined") {
+        if (fbVoiceStatus) fbVoiceStatus.textContent = "Sprachaufnahme wird auf diesem Gerät nicht unterstützt – bitte Text eingeben.";
+        announce("Sprachaufnahme nicht unterstützt.");
+        return;
+      }
+      try {
+        if (window.LaujuNative && typeof window.LaujuNative.requestMicPermission === "function") {
+          try { window.LaujuNative.requestMicPermission(); } catch (_) {}
+        }
+        if (audio && !audio.paused) audio.pause();
+        resetFbVoice();
+        fbStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        const mime = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+          ? "audio/webm;codecs=opus"
+          : (MediaRecorder.isTypeSupported("audio/webm") ? "audio/webm" : (MediaRecorder.isTypeSupported("audio/mp4") ? "audio/mp4" : ""));
+        fbRecorder = mime ? new MediaRecorder(fbStream, { mimeType: mime }) : new MediaRecorder(fbStream);
+        fbChunks = [];
+        fbRecorder.ondataavailable = (ev) => { if (ev.data && ev.data.size > 0) fbChunks.push(ev.data); };
+        fbRecorder.onstop = () => {
+          const recMime = (fbRecorder && fbRecorder.mimeType) || mime || "audio/webm";
+          fbAudioBlob = new Blob(fbChunks, { type: recMime });
+          if (fbAudioBlob.size > 200) {
+            fbPreviewUrl = URL.createObjectURL(fbAudioBlob);
+            if (fbVoicePreview) { fbVoicePreview.src = fbPreviewUrl; fbVoicePreview.hidden = false; }
+            if (btnFbClearVoice) btnFbClearVoice.hidden = false;
+            const secs = Math.max(1, Math.round((Date.now() - fbRecStart) / 1000));
+            if (fbVoiceStatus) fbVoiceStatus.textContent = "Sprachnachricht aufgenommen (" + fmtTime(secs) + " Min.). Du kannst sie anhören oder direkt absenden!";
+            announce("Sprachnachricht fertig aufgenommen.");
+          }
+        };
+        fbRecorder.start();
+        fbRecStart = Date.now();
+        btnFbRecord.setAttribute("aria-pressed", "true");
+        btnFbRecord.textContent = "Aufnahme stoppen (00:00)";
+        if (fbVoiceStatus) fbVoiceStatus.textContent = "Aufnahme läuft – sprich jetzt deine Idee ein!";
+        announce("Sprachaufnahme gestartet. Sprich jetzt deine Nachricht ein.");
+        fbRecTimer = setInterval(() => {
+          const secs = Math.floor((Date.now() - fbRecStart) / 1000);
+          btnFbRecord.textContent = "Aufnahme stoppen (" + fmtTime(secs) + ")";
+          if (secs >= 300) stopFbRecording();
+        }, 500);
+      } catch (e) {
+        stopFbRecording();
+        if (fbVoiceStatus) fbVoiceStatus.textContent = "Mikrofon-Zugriff nicht erlaubt. Bitte Mikrofon-Berechtigung erteilen oder Text nutzen.";
+        announce("Mikrofon-Zugriff fehlgeschlagen.");
+      }
+    });
+  }
+  if (btnFbClearVoice) {
+    btnFbClearVoice.addEventListener("click", () => {
+      resetFbVoice();
+      announce("Sprachnachricht verworfen.");
+    });
+  }
+  if (btnFbSend) {
+    btnFbSend.addEventListener("click", async () => {
+      if (fbRecorder && fbRecorder.state === "recording") stopFbRecording();
+      const text = (fbMessage ? fbMessage.value : "").trim();
+      if (!text && !fbAudioBlob) {
+        if (fbSendStatus) fbSendStatus.textContent = "Bitte gib einen Text ein oder nimm eine Sprachnachricht auf.";
+        announce("Bitte zuerst Text eingeben oder Sprachnachricht aufnehmen.");
+        return;
+      }
+      btnFbSend.disabled = true;
+      if (fbSendStatus) fbSendStatus.textContent = "Sende an deinen Server…";
+      try {
+        let audioB64 = "";
+        let audioMime = "";
+        if (fbAudioBlob) {
+          audioMime = fbAudioBlob.type || "audio/webm";
+          audioB64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(String(reader.result || ""));
+            reader.onerror = reject;
+            reader.readAsDataURL(fbAudioBlob);
+          });
+        }
+        const payload = {
+          app: "Laujus Hörspiele",
+          type: fbType ? fbType.value : "idee",
+          title: (fbType && fbType.value === "idee") ? "Neue Hörspiel-Idee" : (fbType && fbType.value === "fehler" ? "Fehlermeldung" : "Feedback"),
+          message: text,
+          author: (fbAuthor ? fbAuthor.value.trim() : "") || getActiveProfileName() || "Lauri",
+          platform: navigator.userAgent.includes("Android") ? "Android" : "Windows",
+          audio_base64: audioB64,
+          audio_mime: audioMime,
+        };
+        const res = await fetch(FB_API_URL, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        if (fbMessage) fbMessage.value = "";
+        resetFbVoice();
+        if (fbSendStatus) fbSendStatus.textContent = "Gespeichert! Deine Nachricht wurde sicher auf deinem Server abgelegt.";
+        announce("Erfolgreich auf deinem Server gespeichert!");
+      } catch (e) {
+        if (fbSendStatus) fbSendStatus.textContent = "Senden fehlgeschlagen – bitte Internetverbindung prüfen.";
+        announce("Senden fehlgeschlagen.");
+      } finally {
+        btnFbSend.disabled = false;
+      }
+    });
+  }
+
   const refBtn = document.getElementById("btn-refresh");
   if (refBtn) refBtn.addEventListener("click", loadCatalog);
 
