@@ -44,6 +44,7 @@
         <p class="subtitle">Sternenarche Asträa · Laurins Hotels – Fünf Sterne für alle</p>
       </div>
       <div class="a11y-controls" role="region" aria-label="Menü">
+        <button type="button" id="btn-voice-once" class="btn-primary">Sprachbefehl</button>
         <button type="button" id="btn-clear-and-refresh-top" class="btn-secondary">Downloads löschen &amp; neueste Folgen holen</button>
         <button type="button" id="btn-settings-toggle" class="btn-secondary" aria-expanded="false" aria-controls="einstellungen-section">Einstellungen</button>
       </div>
@@ -85,6 +86,31 @@
           <button type="button" id="btn-test-mode-toggle" class="btn-secondary" aria-pressed="false">Test-Modus: Aus</button>
           <button type="button" id="btn-test-mode-reset" class="btn-small">Alle Test-Haken zurücksetzen</button>
         </div>
+      </div>
+
+      <div class="settings-group" role="group" aria-label="Sprachbedienung wie Alexa">
+        <h3>Sprachbedienung (wie Alexa mit Aktivierungswort)</h3>
+        <p class="muted">Sag einfach dein Aktivierungswort (Standard: „Lauju“) und danach deinen Befehl – z. B. „Lauju Pause“, „Lauju spiele Staffel 3 Folge 1“ oder „Lauju Fehler melden Musik zu leise“.</p>
+        <div class="controls-row">
+          <button type="button" id="btn-voice-wake-toggle" class="btn-secondary" aria-pressed="false">Sprachbedienung (Aktivierungswort): Aus</button>
+        </div>
+        <div class="controls-row" style="margin-top:0.5rem;">
+          <label for="voice-wake-word">Aktivierungswort:
+            <input type="text" id="voice-wake-word" maxlength="24" value="Lauju" style="padding:0.45rem;min-width:9rem;">
+          </label>
+          <button type="button" id="btn-voice-wake-save" class="btn-small">Speichern</button>
+        </div>
+        <p id="voice-control-status" class="muted" aria-live="polite"></p>
+        <details class="player-more" style="margin-top:0.5rem;">
+          <summary>Alle Sprachbefehle anzeigen</summary>
+          <ul class="chapter-list">
+            <li><strong>Wiedergabe:</strong> „Pause“, „Weiter“, „Nächste Folge“, „Vorherige Folge“, „Zurück“, „Vor“, „Springe zu Minute 12“, „Von vorne“, „Zeit“</li>
+            <li><strong>Folge starten:</strong> „Spiele Staffel 3 Folge 1“, „Spiele Laurins Hotels Staffel 2 Folge 4“, „Spiele Sternenarche Folge 5“, „Ganze Staffel abspielen“</li>
+            <li><strong>Lautstärke &amp; Tempo:</strong> „Lauter“, „Leiser“, „Stumm“, „Schneller“, „Langsamer“, „Normales Tempo“</li>
+            <li><strong>Fehler &amp; Test-Modus:</strong> „Fehler melden [Grund]“ (sendet automatisch aktuelle Folge &amp; Stelle!), „Idee senden [Text]“, „Test-Modus an / aus“, „Als gehört markieren“, „Noch nicht gut“</li>
+            <li><strong>Extras:</strong> „Lesezeichen setzen“, „Einschlaf-Timer 30 Minuten“, „Einschlaf-Timer aus“, „Offline speichern“, „Katalog aktualisieren“</li>
+          </ul>
+        </details>
       </div>
 
       <div class="settings-group" role="group" aria-label="Sprungweite einstellen">

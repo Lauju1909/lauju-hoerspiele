@@ -2258,6 +2258,405 @@
   }
   syncTestModeButtons();
 
+  // =========================================================================
+  // Sprachbedienung wie Alexa (Aktivierungswort "Lauju" + 1-Tip-Sprachbefehl)
+  // =========================================================================
+  const SpeechRecCtor = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+  const btnVoiceOnce = document.getElementById("btn-voice-once");
+  const btnVoiceWakeToggle = document.getElementById("btn-voice-wake-toggle");
+  const voiceWakeInput = document.getElementById("voice-wake-word");
+  const btnVoiceWakeSave = document.getElementById("btn-voice-wake-save");
+  const voiceStatusEl = document.getElementById("voice-control-status");
+
+  let voiceWakeEnabled = false;
+  let voiceWakeWord = "lauju";
+  let wakeRec = null;
+  let wakeRestartTimer = null;
+  let onceRec = null;
+  try {
+    voiceWakeEnabled = localStorage.getItem("lh_voice_wake") === "1";
+    const savedW = (localStorage.getItem("lh_voice_word") || "").trim();
+    if (savedW) voiceWakeWord = savedW.toLowerCase();
+  } catch (_) {}
+  if (voiceWakeInput) voiceWakeInput.value = voiceWakeWord.charAt(0).toUpperCase() + voiceWakeWord.slice(1);
+
+  function setVoiceStatus(msg) {
+    if (voiceStatusEl) voiceStatusEl.textContent = msg;
+  }
+
+  function parseDeNum(str) {
+    if (!str) return null;
+    const m = String(str).match(/\d+/);
+    if (m) return parseInt(m[0], 10);
+    const words = {
+      eins: 1, ein: 1, erste: 1, ersten: 1, zwei: 2, zweite: 2, zweiten: 2,
+      drei: 3, dritte: 3, dritten: 3, vier: 4, vierte: 4, fuenf: 5, fünf: 5,
+      sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwoelf: 12,
+      zwölf: 12, dreizehn: 13, vierzehn: 14, fuenfzehn: 15, fünfzehn: 15,
+      zwanzig: 20, dreissig: 30, dreißig: 30, fuenfundvierzig: 45, fünfundvierzig: 45, sechzig: 60,
+    };
+    const low = String(str).toLowerCase();
+    for (const k in words) {
+      if (new RegExp("\\b" + k + "\\b").test(low)) return words[k];
+    }
+    return null;
+  }
+
+  function handleVoiceCommand(rawCmd) {
+    const orig = String(rawCmd || "").trim();
+    const cmd = orig.toLowerCase().replace(/[.,!?;:]+/g, " ").replace(/\s+/g, " ").trim();
+    if (!cmd) return false;
+
+    // 1. Fehler melden (sendet automatisch aktuelle Folge + Stelle + gesprochenen Grund!)
+    if (cmd.startsWith("fehler melden") || cmd.startsWith("melde fehler") || cmd.startsWith("problem melden")) {
+      const reason = orig.replace(/^(fehler melden|melde fehler|problem melden)\s*/i, "").trim();
+      const ctx = getCurrentPlaybackContext();
+      const posPrefix = ctx
+        ? ("[Folge: " + ctx.epTitle + " | Stelle: " + ctx.timeText + " Min. (" + ctx.sec + "s)" + (ctx.chapter ? (" | Kapitel: " + ctx.chapter) : "") + "]\n")
+        : "";
+      const fullMsg = (posPrefix + (reason || "Per Sprachbefehl gemeldeter Fehler an dieser Stelle.")).trim();
+      fetch(FB_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          app: "Laujus Hörspiele (Sprachbefehl)",
+          type: "fehler",
+          song_id: ctx ? ctx.epId : "",
+          title: "Sprach-Fehlermeldung" + (ctx ? (": " + ctx.epTitle + " @ " + ctx.timeText) : ""),
+          message: fullMsg,
+          author: getActiveProfileName() || "Lauri",
+          platform: navigator.userAgent.includes("Android") ? "Android" : "Windows",
+        }),
+      }).then(() => {
+        announce("Fehlermeldung gesendet" + (ctx ? (" für " + ctx.epTitle + " bei " + ctx.timeText + " Minuten") : "") + (reason ? (": " + reason) : "."));
+      }).catch(() => {
+        announce("Fehlermeldung konnte gerade nicht gesendet werden.");
+      });
+      return true;
+    }
+
+    // 2. Idee senden
+    if (cmd.startsWith("idee senden") || cmd.startsWith("neue idee")) {
+      const idea = orig.replace(/^(idee senden|neue idee)\s*/i, "").trim();
+      if (!idea) { announce("Bitte sag nach Idee senden auch deine Idee."); return true; }
+      fetch(FB_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          app: "Laujus Hörspiele (Sprachbefehl)",
+          type: "idee",
+          title: "Sprach-Idee",
+          message: idea,
+          author: getActiveProfileName() || "Lauri",
+          platform: navigator.userAgent.includes("Android") ? "Android" : "Windows",
+        }),
+      }).then(() => announce("Deine Idee wurde gespeichert: " + idea))
+        .catch(() => announce("Idee konnte gerade nicht gesendet werden."));
+      return true;
+    }
+
+    // 3. Test-Modus Befehle
+    if (cmd.includes("test modus an") || cmd.includes("testmodus an") || cmd.includes("test modus einschalten") || cmd.includes("testmodus einschalten")) {
+      setTestMode(true);
+      return true;
+    }
+    if (cmd.includes("test modus aus") || cmd.includes("testmodus aus") || cmd.includes("test modus beenden") || cmd.includes("testmodus beenden")) {
+      setTestMode(false);
+      return true;
+    }
+    if (cmd.includes("als gehört") || cmd.includes("als getestet") || cmd.includes("abhaken")) {
+      if (btnPlayerQaDone && !btnPlayerQaDone.disabled) { btnPlayerQaDone.click(); return true; }
+      announce("Aktuell ist keine Test-Stelle aktiv.");
+      return true;
+    }
+    if (cmd.includes("noch nicht gut") || cmd.includes("stelle melden")) {
+      if (btnPlayerQaBad && !btnPlayerQaBad.disabled) { btnPlayerQaBad.click(); return true; }
+      announce("Aktuell ist keine Test-Stelle aktiv.");
+      return true;
+    }
+
+    // 4. Folge / Staffel / Serie abspielen ("spiele staffel 3 folge 1", "spiele sternenarche folge 5")
+    if (cmd.includes("ganze staffel")) {
+      if (btnPlaySeason) btnPlaySeason.click();
+      return true;
+    }
+    if (cmd.includes("spiele") || cmd.includes("starte") || cmd.includes("folge ")) {
+      let targetSeries = activeSeries;
+      if (cmd.includes("hotel") || cmd.includes("laurin")) targetSeries = "laurins-hotels";
+      else if (cmd.includes("sternen") || cmd.includes("arche") || cmd.includes("asträa")) targetSeries = "sternenarche";
+
+      const stMatch = cmd.match(/staffel\s+(\S+)/);
+      const epMatch = cmd.match(/folge\s+(\S+)/);
+      const stNum = stMatch ? parseDeNum(stMatch[1]) : null;
+      const epNum = epMatch ? parseDeNum(epMatch[1]) : null;
+
+      if (stNum || epNum || cmd.includes("hotel") || cmd.includes("sternen")) {
+        activeSeries = targetSeries;
+        if (stNum) activeSeason = String(stNum);
+        else if (epNum && activeSeason === "all") activeSeason = "1";
+        try {
+          localStorage.setItem("lh_series", activeSeries);
+          localStorage.setItem("lh_season", activeSeason);
+        } catch (_) {}
+        applyFiltersAndRender(false);
+        if (currentEpisodes.length > 0) {
+          const targetIdx = epNum ? Math.max(0, Math.min(currentEpisodes.length - 1, epNum - 1)) : 0;
+          openAndPlayEpisode(targetIdx, true);
+          return true;
+        }
+        announce("Keine passende Folge gefunden.");
+        return true;
+      }
+    }
+
+    // 5. Transport: Pause / Weiter / Nächste / Vorherige / Springen / Anfang / Zeit
+    if (cmd === "pause" || cmd === "stopp" || cmd === "stop" || cmd === "anhalten" || cmd.includes("pausier")) {
+      if (audio && !audio.paused) { userWantsPlay = false; audio.pause(); syncPlayButtons(); announce("Pausiert."); }
+      else announce("Wiedergabe ist bereits pausiert.");
+      return true;
+    }
+    if (cmd === "weiter" || cmd === "abspielen" || cmd === "play" || cmd === "start" || cmd.includes("weiterspiel")) {
+      if (audio && audio.src) { userWantsPlay = true; audio.play().catch(() => {}); syncPlayButtons(); announce("Spiele weiter."); }
+      else if (currentEpisodes.length > 0) openAndPlayEpisode(0, true);
+      return true;
+    }
+    if (cmd.includes("nächste folge") || cmd.includes("naechste folge")) {
+      if (btnNextEp) btnNextEp.click();
+      return true;
+    }
+    if (cmd.includes("vorherige folge") || cmd.includes("letzte folge")) {
+      if (btnPrevEp) btnPrevEp.click();
+      return true;
+    }
+    if (cmd.includes("von vorne") || cmd.includes("an den anfang") || cmd === "anfang") {
+      if (btnRestart) btnRestart.click();
+      return true;
+    }
+    if (cmd.includes("minute ")) {
+      const m = cmd.match(/minute\s+(\S+)/);
+      const mins = m ? parseDeNum(m[1]) : null;
+      if (mins !== null && audio && audio.src) {
+        audio.currentTime = mins * 60;
+        updateProgressUI();
+        saveCurrentPos(true);
+        announce("Gesprungen zu Minute " + mins + ".");
+        return true;
+      }
+    }
+    if (cmd.includes("zurück") || cmd.includes("zurueck")) {
+      const num = parseDeNum(cmd);
+      const secs = num ? (cmd.includes("minut") ? num * 60 : num) : skipStepSec;
+      if (audio && audio.src) {
+        audio.currentTime = Math.max(0, (audio.currentTime || 0) - secs);
+        updateProgressUI();
+        announce(secs + " Sekunden zurück.");
+      }
+      return true;
+    }
+    if (cmd === "vor" || cmd.includes("vorspul") || cmd.includes("vorwärts") || cmd.includes("sekunden vor") || cmd.includes("minuten vor")) {
+      const num = parseDeNum(cmd);
+      const secs = num ? (cmd.includes("minut") ? num * 60 : num) : skipStepSec;
+      if (audio && audio.src) {
+        audio.currentTime = Math.min(audio.duration || 99999, (audio.currentTime || 0) + secs);
+        updateProgressUI();
+        announce(secs + " Sekunden vor.");
+      }
+      return true;
+    }
+    if (cmd.includes("zeit") || cmd.includes("wie lange") || cmd.includes("wie weit")) {
+      if (btnSpeakTime) btnSpeakTime.click();
+      return true;
+    }
+
+    // 6. Lautstärke & Tempo
+    if (cmd.includes("lautstärke") || cmd.includes("lautstaerke")) {
+      const pct = parseDeNum(cmd);
+      if (pct !== null) { applyVolume(pct, false); return true; }
+    }
+    if (cmd.includes("lauter")) { applyVolume(((audio ? audio.volume : 1) * 100) + 15, false); return true; }
+    if (cmd.includes("leiser")) { applyVolume(((audio ? audio.volume : 1) * 100) - 15, false); return true; }
+    if (cmd.includes("stumm") || cmd.includes("ton aus") || cmd.includes("ton an")) {
+      if (btnMute) btnMute.click();
+      return true;
+    }
+    if (cmd.includes("schneller") && speedSel) {
+      speedSel.value = "1.25"; speedSel.dispatchEvent(new Event("change")); announce("Tempo schneller."); return true;
+    }
+    if (cmd.includes("langsamer") && speedSel) {
+      speedSel.value = "0.85"; speedSel.dispatchEvent(new Event("change")); announce("Tempo langsamer."); return true;
+    }
+    if ((cmd.includes("normales tempo") || cmd.includes("normal")) && speedSel) {
+      speedSel.value = "1"; speedSel.dispatchEvent(new Event("change")); announce("Normales Tempo."); return true;
+    }
+
+    // 7. Extras: Lesezeichen, Einschlaf-Timer, Offline, Katalog, Hilfe
+    if (cmd.includes("lesezeichen")) { if (btnAddBookmark) btnAddBookmark.click(); return true; }
+    if (cmd.includes("einschlaf") || cmd.includes("timer")) {
+      if (cmd.includes("aus") || cmd.includes("stopp")) { clearSleepTimer(true); announce("Einschlaf-Timer ausgeschaltet."); return true; }
+      const mins = parseDeNum(cmd) || 30;
+      if (sleepSel) {
+        const opts = [15, 30, 45, 60];
+        const best = opts.reduce((a, b) => Math.abs(b - mins) < Math.abs(a - mins) ? b : a);
+        sleepSel.value = String(best);
+        sleepSel.dispatchEvent(new Event("change"));
+      }
+      return true;
+    }
+    if (cmd.includes("offline speichern")) { if (btnOfflineCurrent) btnOfflineCurrent.click(); return true; }
+    if (cmd.includes("katalog aktualisieren") || cmd.includes("aktualisieren")) { loadCatalog(); return true; }
+    if (cmd.includes("hilfe") || cmd.includes("was kannst du")) {
+      announce("Du kannst sagen: Pause, Weiter, Nächste Folge, Spiele Staffel 3 Folge 1, Lauter, Leiser, Fehler melden mit Grund, Test-Modus an oder Einschlaf-Timer 30 Minuten.");
+      return true;
+    }
+
+    announce("Sprachbefehl nicht verstanden: " + orig + ". Sag zum Beispiel Pause, Weiter, Spiele Staffel 3 Folge 1 oder Fehler melden.");
+    return false;
+  }
+
+  function extractAfterWakeWord(transcript) {
+    const low = String(transcript || "").toLowerCase().trim();
+    const w = (voiceWakeWord || "lauju").toLowerCase().trim();
+    const aliases = [w, "hey " + w, "hallo " + w, "ok " + w];
+    if (w === "lauju") aliases.push("lauri", "hey lauri", "hallo lauri", "lau you", "laju", "laura");
+    for (let i = 0; i < aliases.length; i++) {
+      const idx = low.indexOf(aliases[i]);
+      if (idx >= 0) {
+        const after = transcript.slice(idx + aliases[i].length).replace(/^[\s,.:!?-]+/, "").trim();
+        if (after.length >= 2) return after;
+      }
+    }
+    return null;
+  }
+
+  function stopWakeListener() {
+    if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
+    if (wakeRec) {
+      try { wakeRec.onend = null; wakeRec.stop(); } catch (_) {}
+      wakeRec = null;
+    }
+  }
+
+  function startWakeListener() {
+    stopWakeListener();
+    if (!voiceWakeEnabled) return;
+    if (!SpeechRecCtor) {
+      setVoiceStatus("Spracherkennung wird auf diesem Gerät nicht unterstützt.");
+      announce("Spracherkennung wird in dieser Umgebung leider nicht unterstützt.");
+      return;
+    }
+    if (window.LaujuNative && typeof window.LaujuNative.requestMicPermission === "function") {
+      try { window.LaujuNative.requestMicPermission(); } catch (_) {}
+    }
+    try {
+      wakeRec = new SpeechRecCtor();
+      wakeRec.lang = "de-DE";
+      wakeRec.continuous = true;
+      wakeRec.interimResults = false;
+      wakeRec.onstart = () => setVoiceStatus("Hört aktiv auf „" + voiceWakeWord + "“ …");
+      wakeRec.onresult = (ev) => {
+        for (let i = ev.resultIndex; i < ev.results.length; i++) {
+          if (!ev.results[i].isFinal) continue;
+          const txt = (ev.results[i][0] && ev.results[i][0].transcript) || "";
+          const cmd = extractAfterWakeWord(txt);
+          if (cmd) {
+            setVoiceStatus("Befehl erkannt: " + cmd);
+            handleVoiceCommand(cmd);
+          }
+        }
+      };
+      wakeRec.onerror = (ev) => {
+        if (ev && (ev.error === "not-allowed" || ev.error === "service-not-allowed")) {
+          voiceWakeEnabled = false;
+          try { localStorage.setItem("lh_voice_wake", "0"); } catch (_) {}
+          syncVoiceButtons();
+          setVoiceStatus("Mikrofon-Berechtigung fehlt – Sprachbedienung ausgeschaltet.");
+        }
+      };
+      wakeRec.onend = () => {
+        if (voiceWakeEnabled) {
+          wakeRestartTimer = setTimeout(startWakeListener, 700);
+        }
+      };
+      wakeRec.start();
+    } catch (_) {
+      setVoiceStatus("Sprachbedienung konnte nicht gestartet werden.");
+    }
+  }
+
+  function syncVoiceButtons() {
+    if (btnVoiceWakeToggle) {
+      btnVoiceWakeToggle.setAttribute("aria-pressed", String(voiceWakeEnabled));
+      btnVoiceWakeToggle.textContent = "Sprachbedienung (Aktivierungswort „" + voiceWakeWord + "“): " + (voiceWakeEnabled ? "An" : "Aus");
+    }
+    if (!voiceWakeEnabled) setVoiceStatus("Aktivierungswort-Zuhören ist ausgeschaltet. Du kannst jederzeit oben auf „Sprachbefehl“ tippen.");
+  }
+
+  if (btnVoiceWakeToggle) {
+    btnVoiceWakeToggle.addEventListener("click", () => {
+      voiceWakeEnabled = !voiceWakeEnabled;
+      try { localStorage.setItem("lh_voice_wake", voiceWakeEnabled ? "1" : "0"); } catch (_) {}
+      syncVoiceButtons();
+      if (voiceWakeEnabled) {
+        startWakeListener();
+        announce("Sprachbedienung aktiviert. Sag einfach " + voiceWakeWord + " und deinen Befehl.");
+      } else {
+        stopWakeListener();
+        announce("Sprachbedienung mit Aktivierungswort ausgeschaltet.");
+      }
+    });
+  }
+  if (btnVoiceWakeSave && voiceWakeInput) {
+    btnVoiceWakeSave.addEventListener("click", () => {
+      const val = voiceWakeInput.value.trim().toLowerCase();
+      if (!val || val.length < 2) { announce("Bitte ein Wort mit mindestens 2 Buchstaben eingeben."); return; }
+      voiceWakeWord = val;
+      try { localStorage.setItem("lh_voice_word", voiceWakeWord); } catch (_) {}
+      syncVoiceButtons();
+      if (voiceWakeEnabled) startWakeListener();
+      announce("Aktivierungswort gespeichert: " + voiceWakeWord);
+    });
+  }
+  if (btnVoiceOnce) {
+    btnVoiceOnce.addEventListener("click", () => {
+      if (!SpeechRecCtor) {
+        announce("Spracherkennung wird auf diesem Gerät leider nicht unterstützt.");
+        return;
+      }
+      if (window.LaujuNative && typeof window.LaujuNative.requestMicPermission === "function") {
+        try { window.LaujuNative.requestMicPermission(); } catch (_) {}
+      }
+      const wasPlaying = Boolean(audio && !audio.paused);
+      if (wasPlaying) { try { audio.pause(); } catch (_) {} }
+      stopWakeListener();
+      if (onceRec) { try { onceRec.stop(); } catch (_) {} }
+      onceRec = new SpeechRecCtor();
+      onceRec.lang = "de-DE";
+      onceRec.continuous = false;
+      onceRec.interimResults = false;
+      btnVoiceOnce.textContent = "Höre zu…";
+      announce("Sprich jetzt deinen Befehl.");
+      let handled = false;
+      onceRec.onresult = (ev) => {
+        const txt = (ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript) || "";
+        const stripped = extractAfterWakeWord(txt) || txt;
+        handled = handleVoiceCommand(stripped);
+      };
+      onceRec.onerror = () => {
+        announce("Sprachbefehl abgebrochen oder nicht verstanden.");
+      };
+      onceRec.onend = () => {
+        btnVoiceOnce.textContent = "Sprachbefehl";
+        if (wasPlaying && !handled && audio && userWantsPlay) {
+          audio.play().catch(() => {});
+        }
+        if (voiceWakeEnabled) startWakeListener();
+      };
+      try { onceRec.start(); } catch (_) { btnVoiceOnce.textContent = "Sprachbefehl"; }
+    });
+  }
+  syncVoiceButtons();
+  if (voiceWakeEnabled) startWakeListener();
+
   const refBtn = document.getElementById("btn-refresh");
   if (refBtn) refBtn.addEventListener("click", loadCatalog);
 
