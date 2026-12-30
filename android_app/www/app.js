@@ -1813,6 +1813,12 @@
   const fbIncludePos = document.getElementById("fb-include-pos");
   const fbPosPreview = document.getElementById("fb-pos-preview");
   const fbDetails = document.getElementById("fb-details");
+  const fbQuickError = document.getElementById("fb-quick-error");
+  if (fbQuickError) {
+    fbQuickError.addEventListener("change", () => {
+      if (fbQuickError.value && fbType) fbType.value = "fehler";
+    });
+  }
 
   function getCurrentPlaybackContext() {
     const ep = (currentIndex >= 0 && currentEpisodes[currentIndex]) ? currentEpisodes[currentIndex] : null;
@@ -1854,11 +1860,12 @@
     btnFbSend.addEventListener("click", async () => {
       if (fbRecorder && fbRecorder.state === "recording") stopFbRecording();
       const text = (fbMessage ? fbMessage.value : "").trim();
+      const quickErr = (fbQuickError ? fbQuickError.value : "").trim();
       const ctx = (fbIncludePos && fbIncludePos.checked) ? getCurrentPlaybackContext() : null;
       const isBugWithPos = (fbType && fbType.value === "fehler" && ctx);
-      if (!text && !fbAudioBlob && !isBugWithPos) {
-        if (fbSendStatus) fbSendStatus.textContent = "Bitte gib einen Text ein oder nimm eine Sprachnachricht auf.";
-        announce("Bitte zuerst Text eingeben oder Sprachnachricht aufnehmen.");
+      if (!text && !quickErr && !fbAudioBlob && !isBugWithPos) {
+        if (fbSendStatus) fbSendStatus.textContent = "Bitte wähle einen Beispiel-Fehler, gib einen Text ein oder nimm eine Sprachnachricht auf.";
+        announce("Bitte zuerst Beispiel-Fehler auswählen, Text eingeben oder Sprachnachricht aufnehmen.");
         return;
       }
       btnFbSend.disabled = true;
@@ -1878,16 +1885,15 @@
         const posPrefix = ctx
           ? ("[Folge: " + ctx.epTitle + " | Stelle: " + ctx.timeText + " Min. (" + ctx.sec + "s)" + (ctx.chapter ? (" | Kapitel: " + ctx.chapter) : "") + "]\n")
           : "";
-        const fullMsg = (posPrefix + (text || (ctx ? "Fehler an dieser Stelle gemeldet." : ""))).trim();
+        const errLine = quickErr ? ("Fehlerart: " + quickErr + (text ? "\n" : "")) : "";
+        const fullMsg = (posPrefix + errLine + (text || (!quickErr && ctx ? "Fehler an dieser Stelle gemeldet." : ""))).trim();
         const payload = {
           app: "Laujus Hörspiele",
-          type: fbType ? fbType.value : "idee",
+          type: (quickErr || (fbType && fbType.value === "fehler")) ? "fehler" : (fbType ? fbType.value : "idee"),
           song_id: ctx ? ctx.epId : "",
-          title: (fbType && fbType.value === "idee")
-            ? "Neue Hörspiel-Idee"
-            : (fbType && fbType.value === "fehler"
-              ? ("Fehlermeldung" + (ctx ? (": " + ctx.epTitle + " @ " + ctx.timeText) : ""))
-              : "Feedback"),
+          title: (quickErr || (fbType && fbType.value === "fehler"))
+            ? ("Fehlermeldung" + (quickErr ? (": " + quickErr) : "") + (ctx ? (" (" + ctx.epTitle + " @ " + ctx.timeText + ")") : ""))
+            : ((fbType && fbType.value === "idee") ? "Neue Hörspiel-Idee" : "Feedback"),
           message: fullMsg,
           author: (fbAuthor ? fbAuthor.value.trim() : "") || getActiveProfileName() || "Lauri",
           platform: navigator.userAgent.includes("Android") ? "Android" : "Windows",
@@ -1901,6 +1907,7 @@
         });
         if (!res.ok) throw new Error("HTTP " + res.status);
         if (fbMessage) fbMessage.value = "";
+        if (fbQuickError) fbQuickError.value = "";
         resetFbVoice();
         if (fbSendStatus) fbSendStatus.textContent = "Gespeichert! Deine Nachricht wurde sicher übermittelt.";
         announce("Erfolgreich gesendet und gespeichert!");
