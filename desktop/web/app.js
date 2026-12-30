@@ -1866,9 +1866,11 @@
   let testModeEnabled = false;
   let testModeShowAll = false;
   let qaTestedMap = {};
+  let qaBadMap = {};
   try {
     testModeEnabled = localStorage.getItem("lh_test_mode") === "1";
     qaTestedMap = JSON.parse(localStorage.getItem("lh_qa_tested") || "{}") || {};
+    qaBadMap = JSON.parse(localStorage.getItem("lh_qa_bad") || "{}") || {};
   } catch (_) {}
 
   const btnTestToggle = document.getElementById("btn-test-mode-toggle");
@@ -1880,11 +1882,41 @@
   const testListEl = document.getElementById("test-mode-list");
   const playerTestBar = document.getElementById("player-test-bar");
   const btnPlayerQaDone = document.getElementById("btn-player-qa-done");
+  const btnPlayerQaBad = document.getElementById("btn-player-qa-bad");
   const btnPlayerQaList = document.getElementById("btn-player-qa-list");
-  let activeQaItem = null; // { key, label } of the spot we last jumped to!
+  let activeQaItem = null; // { key, label, epTitle, startSec } of the spot we last jumped to!
 
   function saveQaTested() {
-    try { localStorage.setItem("lh_qa_tested", JSON.stringify(qaTestedMap)); } catch (_) {}
+    try {
+      localStorage.setItem("lh_qa_tested", JSON.stringify(qaTestedMap));
+      localStorage.setItem("lh_qa_bad", JSON.stringify(qaBadMap));
+    } catch (_) {}
+  }
+
+  async function reportQaSpotBad(qaObj) {
+    if (!qaObj) return;
+    qaBadMap[qaObj.key] = Date.now();
+    delete qaTestedMap[qaObj.key];
+    saveQaTested();
+    renderTestModePanel();
+    announce("Melde Stelle als noch nicht gut: " + qaObj.label + " …");
+    try {
+      await fetch(FB_API_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          app: "Laujus Hörspiele (Test-Modus)",
+          type: "fehler",
+          title: "Test-Stelle noch nicht gut: " + (qaObj.epTitle || ""),
+          message: "Stelle noch nicht gut: " + qaObj.label + " (ab " + fmtTime(qaObj.startSec || 0) + " Min., ID: " + qaObj.key + ")",
+          author: "Lauri",
+          platform: navigator.userAgent.includes("Android") ? "Android" : "Windows",
+        }),
+      });
+      announce("Gemeldet als noch nicht gut: " + qaObj.label + " (ab " + fmtTime(qaObj.startSec || 0) + " Min.).");
+    } catch (_) {
+      announce("Lokal als noch nicht gut markiert: " + qaObj.label + " (Senden gerade nicht möglich).");
+    }
   }
 
   function syncTestModeButtons() {
@@ -1910,10 +1942,16 @@
         btnPlayerQaDone.textContent = "Als gehört markieren (zuerst Test-Stelle wählen)";
       }
     }
+    if (btnPlayerQaBad) {
+      btnPlayerQaBad.disabled = !activeQaItem;
+      btnPlayerQaBad.textContent = (activeQaItem && qaBadMap[activeQaItem.key])
+        ? "Als noch nicht gut gemeldet"
+        : "Noch nicht gut – melden";
+    }
   }
 
   function playEpisodeAtSecond(ep, startSec, labelText, qaKey) {
-    if (qaKey) activeQaItem = { key: qaKey, label: labelText };
+    if (qaKey) activeQaItem = { key: qaKey, label: labelText, epTitle: ep.title || "", startSec: Number(startSec || 0) };
     syncTestModeButtons();
     const targetSeries = getEpisodeSeries(ep);
     const targetSeason = getEpisodeSeason(ep);
@@ -1992,7 +2030,9 @@
 
         const info = document.createElement("p");
         info.style.margin = "0 0 0.35rem";
-        info.innerHTML = "<strong>" + (done ? "[Getestet] " : "[Offen] ") + "</strong>";
+        const isBad = Boolean(qaBadMap[key]);
+        const badgeTxt = isBad ? "[Noch nicht gut gemeldet] " : (done ? "[Getestet] " : "[Offen] ");
+        info.innerHTML = "<strong>" + badgeTxt + "</strong>";
         const spanTxt = document.createElement("span");
         spanTxt.textContent = item.label + " (ab " + fmtTime(item.start_sec || 0) + " Min.)" + (item.note ? " – " + item.note : "");
         info.appendChild(spanTxt);
@@ -2017,14 +2057,22 @@
             announce(item.label + " wieder als ungetestet markiert.");
           } else {
             qaTestedMap[key] = Date.now();
+            delete qaBadMap[key];
             announce(item.label + " als getestet abgehakt.");
           }
           saveQaTested();
           renderTestModePanel();
         });
 
+        const bBad = document.createElement("button");
+        bBad.type = "button";
+        bBad.className = "btn-small";
+        bBad.textContent = isBad ? "Erneut melden" : "Noch nicht gut – melden";
+        bBad.addEventListener("click", () => reportQaSpotBad({ key, label: item.label, epTitle: ep.title || "", startSec: Number(item.start_sec || 0) }));
+
         row.appendChild(bPlay);
         row.appendChild(bCheck);
+        row.appendChild(bBad);
         li.appendChild(row);
         ul.appendChild(li);
       });
@@ -2091,9 +2139,24 @@
   if (btnTestReset) {
     btnTestReset.addEventListener("click", () => {
       qaTestedMap = {};
+      qaBadMap = {};
       saveQaTested();
       renderTestModePanel();
-      announce("Alle Test-Haken wurden zurückgesetzt.");
+      announce("Alle Test-Haken und Meldungen wurden zurückgesetzt.");
+    });
+  }
+  if (btnPlayerQaBad) {
+    btnPlayerQaBad.addEventListener("click", () => {
+      if (!activeQaItem) {
+        announce("Bitte wähle zuerst eine Test-Stelle aus der Liste aus.");
+        return;
+      }
+      if (audio && !audio.paused) {
+        userWantsPlay = false;
+        audio.pause();
+        syncPlayButtons();
+      }
+      reportQaSpotBad(activeQaItem);
     });
   }
   if (btnPlayerQaDone) {
