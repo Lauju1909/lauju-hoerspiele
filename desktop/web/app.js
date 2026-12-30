@@ -719,7 +719,7 @@
   let audioCacheBust = Date.now();
 
   async function clearAllDownloadsAndRefreshLatest() {
-    announce("Lösche alle Offline-Downloads und lade die neuesten Folgen vom Server …");
+    announce("Lösche alle Offline-Downloads und lade die neuesten Folgen neu …");
     try { player.pause(); } catch (_) {}
     if ("caches" in window) {
       try {
@@ -736,7 +736,7 @@
     await refreshOfflineList();
     await loadCatalog();
     applyFiltersAndRender(false);
-    announce("Fertig! Alle Offline-Downloads wurden gelöscht und die neuesten Folgen wurden frisch vom Server geladen.");
+    announce("Fertig! Alle Offline-Downloads wurden gelöscht und die neuesten Folgen wurden frisch geladen.");
   }
 
   const btnClearAndRefresh = document.getElementById("btn-clear-and-refresh");
@@ -1303,7 +1303,7 @@
   }
 
   async function loadCatalog() {
-    announce("Lade alle Hörspiel-Folgen direkt vom Server...");
+    announce("Lade alle Hörspiel-Folgen...");
     const urls = [CATALOG_URL, CATALOG_FALLBACK_URL];
     for (let i = 0; i < urls.length; i++) {
       try {
@@ -1311,7 +1311,7 @@
         if (!res.ok) throw new Error("HTTP " + res.status);
         const data = await res.json();
         renderCatalog(data);
-        announce("Katalog live vom Server aktualisiert (" + currentEpisodes.length + " Folgen verfügbar).");
+        announce("Katalog aktualisiert (" + currentEpisodes.length + " Folgen verfügbar).");
         return;
       } catch (_) {}
     }
@@ -1608,7 +1608,7 @@
     }
   });
 
-  // Feedback & Ideas (Text or Voice Message -> saved directly on Contabo VPS!)
+  // Feedback & Ideas (Text or Voice Message)
   const FB_API_URL = "https://lauju.185-133-50-189.sslip.io/api/feedback";
   const fbType = document.getElementById("fb-type");
   const fbAuthor = document.getElementById("fb-author");
@@ -1722,7 +1722,7 @@
         return;
       }
       btnFbSend.disabled = true;
-      if (fbSendStatus) fbSendStatus.textContent = "Sende an deinen Server…";
+      if (fbSendStatus) fbSendStatus.textContent = "Wird gesendet…";
       try {
         let audioB64 = "";
         let audioMime = "";
@@ -1753,8 +1753,8 @@
         if (!res.ok) throw new Error("HTTP " + res.status);
         if (fbMessage) fbMessage.value = "";
         resetFbVoice();
-        if (fbSendStatus) fbSendStatus.textContent = "Gespeichert! Deine Nachricht wurde sicher auf deinem Server abgelegt.";
-        announce("Erfolgreich auf deinem Server gespeichert!");
+        if (fbSendStatus) fbSendStatus.textContent = "Gespeichert! Deine Nachricht wurde sicher übermittelt.";
+        announce("Erfolgreich gesendet und gespeichert!");
       } catch (e) {
         if (fbSendStatus) fbSendStatus.textContent = "Senden fehlgeschlagen – bitte Internetverbindung prüfen.";
         announce("Senden fehlgeschlagen.");
