@@ -2071,8 +2071,10 @@
         const key = String(item.id || (ep.id + "_" + item.start_sec));
         totalItems++;
         const done = Boolean(qaTestedMap[key]);
-        if (!done) untestedCount++;
-        return testModeShowAll || !done;
+        const reportedBad = Boolean(qaBadMap[key]);
+        const handled = done || reportedBad;
+        if (!handled) untestedCount++;
+        return testModeShowAll || !handled;
       });
 
       if (!visibleItems.length) return;
