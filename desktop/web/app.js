@@ -1,5 +1,6 @@
 (function () {
-  const CATALOG_URL = "https://lauju1909.github.io/laujus-hoerspiele/episodes.json";
+  const CATALOG_URL = "https://lauju.185-133-50-189.sslip.io/episodes.json";
+  const CATALOG_FALLBACK_URL = "https://lauju1909.github.io/laujus-hoerspiele/episodes.json";
   const FALLBACK_CATALOG = {
   "app_name": "Lauju Hörspiele",
   "artist": "Lauju",
@@ -1302,17 +1303,20 @@
   }
 
   async function loadCatalog() {
-    announce("Lade alle Hörspiel-Folgen...");
-    try {
-      const res = await fetch(CATALOG_URL + "?t=" + Date.now(), { cache: "no-store" });
-      if (!res.ok) throw new Error("HTTP " + res.status);
-      const data = await res.json();
-      renderCatalog(data);
-      announce("Katalog aktualisiert (" + currentEpisodes.length + " Folgen verfügbar).");
-    } catch (_) {
-      renderCatalog(FALLBACK_CATALOG);
-      announce("Eingebauter Katalog geladen (" + currentEpisodes.length + " Folgen).");
+    announce("Lade alle Hörspiel-Folgen direkt vom Server...");
+    const urls = [CATALOG_URL, CATALOG_FALLBACK_URL];
+    for (let i = 0; i < urls.length; i++) {
+      try {
+        const res = await fetch(urls[i] + "?t=" + Date.now(), { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        renderCatalog(data);
+        announce("Katalog live vom Server aktualisiert (" + currentEpisodes.length + " Folgen verfügbar).");
+        return;
+      } catch (_) {}
     }
+    renderCatalog(FALLBACK_CATALOG);
+    announce("Eingebauter Katalog geladen (" + currentEpisodes.length + " Folgen).");
   }
 
   if (audio && btnPlay) {
