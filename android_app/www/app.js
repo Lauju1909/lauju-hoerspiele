@@ -2529,6 +2529,43 @@
   }
 
   let wakeArmedUntil = 0;
+  let earconCtx = null;
+  let isCurrentlyListeningCue = false;
+
+  function playVoiceCue(kind) {
+    // Clear, pleasant Alexa-like earcons (start = rising chime, stop = gentle falling chime)
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!earconCtx) earconCtx = new AC();
+      if (earconCtx.state === "suspended") earconCtx.resume().catch(() => {});
+      const now = earconCtx.currentTime;
+      const notes = kind === "start" ? [523.25, 783.99] : [659.25, 440.0];
+      notes.forEach((freq, idx) => {
+        const osc = earconCtx.createOscillator();
+        const gain = earconCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + idx * 0.085);
+        gain.gain.setValueAtTime(0.0001, now + idx * 0.085);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + idx * 0.085 + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.085 + 0.14);
+        osc.connect(gain);
+        gain.connect(earconCtx.destination);
+        osc.start(now + idx * 0.085);
+        osc.stop(now + idx * 0.085 + 0.15);
+      });
+    } catch (_) {}
+  }
+
+  window.laujuNativeSpeechState = function (active, isSingle) {
+    if (active && !isCurrentlyListeningCue) {
+      isCurrentlyListeningCue = true;
+      playVoiceCue("start");
+    } else if (!active && isCurrentlyListeningCue) {
+      isCurrentlyListeningCue = false;
+      playVoiceCue("stop");
+    }
+  };
 
   function hasOnlyWakeWord(transcript) {
     const low = String(transcript || "").toLowerCase().trim().replace(/[.!?,]+$/g, "");
@@ -2559,14 +2596,17 @@
     const cmd = extractAfterWakeWord(txt);
     if (cmd && isFinal) {
       wakeArmedUntil = 0;
+      playVoiceCue("start");
       setVoiceStatus("Befehl erkannt: " + cmd);
       handleVoiceCommand(cmd);
+      setTimeout(() => playVoiceCue("stop"), 280);
       return;
     }
     if (isFinal && wakeArmedUntil > Date.now()) {
       wakeArmedUntil = 0;
       setVoiceStatus("Befehl erkannt: " + txt);
       handleVoiceCommand(txt);
+      playVoiceCue("stop");
       return;
     }
     if (hasOnlyWakeWord(txt)) {
@@ -2574,8 +2614,15 @@
       if (audio && !audio.paused) {
         try { audio.pause(); } catch (_) {}
       }
+      playVoiceCue("start");
       setVoiceStatus("Aktivierungswort gehört – ich höre deinen Befehl …");
       announce("Ja? Ich höre zu.");
+      setTimeout(() => {
+        if (wakeArmedUntil > 0 && wakeArmedUntil <= Date.now() + 100) {
+          wakeArmedUntil = 0;
+          playVoiceCue("stop");
+        }
+      }, 7200);
     }
   };
 
@@ -2671,13 +2718,63 @@
       announce("Aktivierungswort gespeichert: " + voiceWakeWord);
     });
   }
+  function triggerSingleVoiceCommand() {
+    if (hasNativeSpeech()) {
+      const wasPlaying = Boolean(audio && !audio.paused);
+      if (wasPlaying) { try { audio.pause(); } catch (_) {} }
+      playVoiceCue("start");
+      isCurrentlyListeningCue = true;
+      announce("Ich höre zu – sprich jetzt deinen Befehl.");
+      try { window.LaujuNative.startSingleVoiceCommand(); } catch (_) {}
+      return;
+    }
+    if (!SpeechRecCtor) {
+      announce("Spracherkennung wird auf diesem Gerät leider nicht unterstützt.");
+      return;
+    }
+    if (window.LaujuNative && typeof window.LaujuNative.requestMicPermission === "function") {
+      try { window.LaujuNative.requestMicPermission(); } catch (_) {}
+    }
+    const wasPlaying = Boolean(audio && !audio.paused);
+    if (wasPlaying) { try { audio.pause(); } catch (_) {} }
+    stopWakeListener();
+    if (onceRec) { try { onceRec.stop(); } catch (_) {} }
+    onceRec = new SpeechRecCtor();
+    onceRec.lang = "de-DE";
+    onceRec.continuous = false;
+    onceRec.interimResults = false;
+    onceRec.onstart = () => playVoiceCue("start");
+    onceRec.onend = () => {
+      playVoiceCue("stop");
+      if (voiceWakeEnabled) wakeRestartTimer = setTimeout(startWakeListener, 500);
+    };
+  }
+
+  // Swipe gesture (2-finger swipe up anywhere OR upward swipe from bottom edge) to trigger voice command!
+  let vSwipeStartY = 0;
+  let vSwipeStartX = 0;
+  let vSwipeFingers = 0;
+  let vSwipeFromBottom = false;
+  document.addEventListener("touchstart", (ev) => {
+    if (!ev.touches || !ev.touches.length) return;
+    vSwipeFingers = ev.touches.length;
+    vSwipeStartY = ev.touches[0].clientY;
+    vSwipeStartX = ev.touches[0].clientX;
+    vSwipeFromBottom = vSwipeStartY >= (window.innerHeight - 90);
+  }, { passive: true });
+  document.addEventListener("touchend", (ev) => {
+    if (!ev.changedTouches || !ev.changedTouches.length) return;
+    const dy = vSwipeStartY - ev.changedTouches[0].clientY;
+    const dx = Math.abs(vSwipeStartX - ev.changedTouches[0].clientX);
+    if (dy >= 75 && dy > dx * 1.4 && (vSwipeFingers >= 2 || vSwipeFromBottom)) {
+      triggerSingleVoiceCommand();
+    }
+  }, { passive: true });
+
   if (btnVoiceOnce) {
     btnVoiceOnce.addEventListener("click", () => {
       if (hasNativeSpeech()) {
-        const wasPlaying = Boolean(audio && !audio.paused);
-        if (wasPlaying) { try { audio.pause(); } catch (_) {} }
-        announce("Ich höre zu – sprich jetzt deinen Befehl.");
-        try { window.LaujuNative.startSingleVoiceCommand(); } catch (_) {}
+        triggerSingleVoiceCommand();
         return;
       }
       if (!SpeechRecCtor) {
@@ -2695,6 +2792,7 @@
       onceRec.lang = "de-DE";
       onceRec.continuous = false;
       onceRec.interimResults = false;
+      onceRec.onstart = () => playVoiceCue("start");
       btnVoiceOnce.textContent = "Höre zu…";
       announce("Sprich jetzt deinen Befehl.");
       let handled = false;

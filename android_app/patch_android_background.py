@@ -422,16 +422,25 @@ public class MainActivity extends BridgeActivity {{
                 speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
                 speechRecognizer.setRecognitionListener(new RecognitionListener() {{
                     @Override public void onReadyForSpeech(Bundle params) {{
-                        if (isSingle) emitSpeechStatus("Ich höre zu – sprich jetzt deinen Befehl …");
-                        else emitSpeechStatus("Hört dauerhaft ohne Knopf auf dein Aktivierungswort …");
+                        if (isSingle) {{
+                            emitSpeechStatus("Ich höre zu – sprich jetzt deinen Befehl …");
+                            evalJs("window.laujuNativeSpeechState && window.laujuNativeSpeechState(true, true);");
+                        }} else {{
+                            emitSpeechStatus("Hört dauerhaft ohne Knopf auf dein Aktivierungswort …");
+                        }}
                     }}
                     @Override public void onBeginningOfSpeech() {{}}
                     @Override public void onRmsChanged(float rmsdB) {{}}
                     @Override public void onBufferReceived(byte[] buffer) {{}}
-                    @Override public void onEndOfSpeech() {{}}
+                    @Override public void onEndOfSpeech() {{
+                        if (isSingle) {{
+                            evalJs("window.laujuNativeSpeechState && window.laujuNativeSpeechState(false, true);");
+                        }}
+                    }}
                     @Override public void onError(int error) {{
                         if (isSingle) {{
                             singleListening = false;
+                            evalJs("window.laujuNativeSpeechState && window.laujuNativeSpeechState(false, true);");
                             if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {{
                                 emitSpeechStatus("Mikrofon-Berechtigung fehlt.");
                             }} else {{
@@ -453,6 +462,7 @@ public class MainActivity extends BridgeActivity {{
                         String best = (list != null && !list.isEmpty()) ? list.get(0) : "";
                         if (isSingle) {{
                             singleListening = false;
+                            evalJs("window.laujuNativeSpeechState && window.laujuNativeSpeechState(false, true);");
                             emitSpeechResult(best, true, true);
                             if (wakeListening) scheduleWakeRestart(600);
                         }} else {{
