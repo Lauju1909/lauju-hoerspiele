@@ -1,4 +1,4 @@
-const CURRENT_APP_VERSION = "1.3.32";
+const CURRENT_APP_VERSION = "1.3.33";
 const RELEASE_API_URL = "https://api.github.com/repos/Lauju1909/lauju-hoerspiele/releases/latest";
 
 function parseVer(v) {
