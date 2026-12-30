@@ -2528,8 +2528,62 @@
     return null;
   }
 
+  let wakeArmedUntil = 0;
+
+  function hasOnlyWakeWord(transcript) {
+    const low = String(transcript || "").toLowerCase().trim().replace(/[.!?,]+$/g, "");
+    const w = (voiceWakeWord || "lauju").toLowerCase().trim();
+    const aliases = [w, "hey " + w, "hallo " + w, "ok " + w];
+    if (w === "lauju") aliases.push("lauri", "hey lauri", "hallo lauri", "lau you", "laju", "laura");
+    return aliases.includes(low);
+  }
+
+  function hasNativeSpeech() {
+    return Boolean(window.LaujuNative && typeof window.LaujuNative.startWakeListening === "function");
+  }
+
+  window.laujuNativeSpeechStatus = function (msg) {
+    if (msg) setVoiceStatus(String(msg));
+  };
+
+  window.laujuNativeSpeechResult = function (transcript, isFinal, isSingle) {
+    const txt = String(transcript || "").trim();
+    if (!txt) return;
+    if (isSingle) {
+      const cmd = extractAfterWakeWord(txt) || txt;
+      setVoiceStatus("Befehl erkannt: " + cmd);
+      handleVoiceCommand(cmd);
+      return;
+    }
+    // Hands-free wake mode!
+    const cmd = extractAfterWakeWord(txt);
+    if (cmd && isFinal) {
+      wakeArmedUntil = 0;
+      setVoiceStatus("Befehl erkannt: " + cmd);
+      handleVoiceCommand(cmd);
+      return;
+    }
+    if (isFinal && wakeArmedUntil > Date.now()) {
+      wakeArmedUntil = 0;
+      setVoiceStatus("Befehl erkannt: " + txt);
+      handleVoiceCommand(txt);
+      return;
+    }
+    if (hasOnlyWakeWord(txt)) {
+      wakeArmedUntil = Date.now() + 7000;
+      if (audio && !audio.paused) {
+        try { audio.pause(); } catch (_) {}
+      }
+      setVoiceStatus("Aktivierungswort gehört – ich höre deinen Befehl …");
+      announce("Ja? Ich höre zu.");
+    }
+  };
+
   function stopWakeListener() {
     if (wakeRestartTimer) { clearTimeout(wakeRestartTimer); wakeRestartTimer = null; }
+    if (hasNativeSpeech()) {
+      try { window.LaujuNative.stopWakeListening(); } catch (_) {}
+    }
     if (wakeRec) {
       try { wakeRec.onend = null; wakeRec.stop(); } catch (_) {}
       wakeRec = null;
@@ -2539,6 +2593,11 @@
   function startWakeListener() {
     stopWakeListener();
     if (!voiceWakeEnabled) return;
+    if (hasNativeSpeech()) {
+      setVoiceStatus("Hört aktiv ohne Knopf auf „" + voiceWakeWord + "“ …");
+      try { window.LaujuNative.startWakeListening(); } catch (_) {}
+      return;
+    }
     if (!SpeechRecCtor) {
       setVoiceStatus("Spracherkennung wird auf diesem Gerät nicht unterstützt.");
       announce("Spracherkennung wird in dieser Umgebung leider nicht unterstützt.");
@@ -2551,17 +2610,13 @@
       wakeRec = new SpeechRecCtor();
       wakeRec.lang = "de-DE";
       wakeRec.continuous = true;
-      wakeRec.interimResults = false;
-      wakeRec.onstart = () => setVoiceStatus("Hört aktiv auf „" + voiceWakeWord + "“ …");
+      wakeRec.interimResults = true;
+      wakeRec.onstart = () => setVoiceStatus("Hört aktiv ohne Knopf auf „" + voiceWakeWord + "“ …");
       wakeRec.onresult = (ev) => {
         for (let i = ev.resultIndex; i < ev.results.length; i++) {
-          if (!ev.results[i].isFinal) continue;
+          const isFin = Boolean(ev.results[i].isFinal);
           const txt = (ev.results[i][0] && ev.results[i][0].transcript) || "";
-          const cmd = extractAfterWakeWord(txt);
-          if (cmd) {
-            setVoiceStatus("Befehl erkannt: " + cmd);
-            handleVoiceCommand(cmd);
-          }
+          window.laujuNativeSpeechResult(txt, isFin, false);
         }
       };
       wakeRec.onerror = (ev) => {
@@ -2574,7 +2629,7 @@
       };
       wakeRec.onend = () => {
         if (voiceWakeEnabled) {
-          wakeRestartTimer = setTimeout(startWakeListener, 700);
+          wakeRestartTimer = setTimeout(startWakeListener, 400);
         }
       };
       wakeRec.start();
@@ -2598,7 +2653,7 @@
       syncVoiceButtons();
       if (voiceWakeEnabled) {
         startWakeListener();
-        announce("Sprachbedienung aktiviert. Sag einfach " + voiceWakeWord + " und deinen Befehl.");
+        announce("Sprachbedienung aktiviert. Sag einfach " + voiceWakeWord + " und deinen Befehl – ganz ohne Knopf.");
       } else {
         stopWakeListener();
         announce("Sprachbedienung mit Aktivierungswort ausgeschaltet.");
@@ -2618,6 +2673,13 @@
   }
   if (btnVoiceOnce) {
     btnVoiceOnce.addEventListener("click", () => {
+      if (hasNativeSpeech()) {
+        const wasPlaying = Boolean(audio && !audio.paused);
+        if (wasPlaying) { try { audio.pause(); } catch (_) {} }
+        announce("Ich höre zu – sprich jetzt deinen Befehl.");
+        try { window.LaujuNative.startSingleVoiceCommand(); } catch (_) {}
+        return;
+      }
       if (!SpeechRecCtor) {
         announce("Spracherkennung wird auf diesem Gerät leider nicht unterstützt.");
         return;

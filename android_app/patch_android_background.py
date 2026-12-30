@@ -307,17 +307,34 @@ public class AudioKeepAliveService extends Service {{
 
 MAIN_ACTIVITY_JAVA = '''package {pkg};
 
+import android.Manifest;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
 import android.webkit.JavascriptInterface;
 import com.getcapacitor.BridgeActivity;
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import org.json.JSONObject;
 
 public class MainActivity extends BridgeActivity {{
     private static WeakReference<MainActivity> activeInstance = new WeakReference<>(null);
     private volatile boolean isAudioPlaying = false;
     private volatile boolean hasEverPlayed = false;
+
+    // Native hands-free SpeechRecognizer state (works reliably in Android WebView!)
+    private SpeechRecognizer speechRecognizer = null;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean wakeListening = false;
+    private volatile boolean singleListening = false;
+    private volatile boolean pendingWakeStart = false;
+    private volatile boolean pendingSingleStart = false;
 
     public static void dispatchMediaAction(String action) {{
         MainActivity act = activeInstance.get();
@@ -336,18 +353,185 @@ public class MainActivity extends BridgeActivity {{
         }});
     }}
 
+    private void evalJs(String js) {{
+        runOnUiThread(() -> {{
+            try {{
+                if (this.bridge != null && this.bridge.getWebView() != null) {{
+                    this.bridge.getWebView().evaluateJavascript(js, null);
+                }}
+            }} catch (Exception ignored) {{}}
+        }});
+    }}
+
+    private void emitSpeechResult(String text, boolean isFinal, boolean isSingle) {{
+        String q = JSONObject.quote(text != null ? text : "");
+        evalJs("window.laujuNativeSpeechResult && window.laujuNativeSpeechResult(" + q + "," + isFinal + "," + isSingle + ");");
+    }}
+
+    private void emitSpeechStatus(String msg) {{
+        String q = JSONObject.quote(msg != null ? msg : "");
+        evalJs("window.laujuNativeSpeechStatus && window.laujuNativeSpeechStatus(" + q + ");");
+    }}
+
+    private boolean hasMicPermission() {{
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true;
+        return checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+    }}
+
+    private void stopNativeRecognizerInternal() {{
+        mainHandler.removeCallbacks(restartWakeRunnable);
+        if (speechRecognizer != null) {{
+            try {{ speechRecognizer.cancel(); }} catch (Exception ignored) {{}}
+            try {{ speechRecognizer.destroy(); }} catch (Exception ignored) {{}}
+            speechRecognizer = null;
+        }}
+    }}
+
+    private final Runnable restartWakeRunnable = new Runnable() {{
+        @Override
+        public void run() {{
+            if (wakeListening && !singleListening) {{
+                startNativeRecognizerInternal(false);
+            }}
+        }}
+    }};
+
+    private void scheduleWakeRestart(long delayMs) {{
+        mainHandler.removeCallbacks(restartWakeRunnable);
+        if (wakeListening && !singleListening) {{
+            mainHandler.postDelayed(restartWakeRunnable, delayMs);
+        }}
+    }}
+
+    private void startNativeRecognizerInternal(boolean isSingle) {{
+        runOnUiThread(() -> {{
+            try {{
+                if (!hasMicPermission()) {{
+                    if (isSingle) pendingSingleStart = true;
+                    else pendingWakeStart = true;
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
+                        requestPermissions(new String[]{{Manifest.permission.RECORD_AUDIO}}, 1910);
+                    }}
+                    return;
+                }}
+                if (!SpeechRecognizer.isRecognitionAvailable(this)) {{
+                    emitSpeechStatus("Spracherkennung ist auf diesem Android-Gerät nicht installiert.");
+                    return;
+                }}
+                stopNativeRecognizerInternal();
+                speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+                speechRecognizer.setRecognitionListener(new RecognitionListener() {{
+                    @Override public void onReadyForSpeech(Bundle params) {{
+                        if (isSingle) emitSpeechStatus("Ich höre zu – sprich jetzt deinen Befehl …");
+                        else emitSpeechStatus("Hört dauerhaft ohne Knopf auf dein Aktivierungswort …");
+                    }}
+                    @Override public void onBeginningOfSpeech() {{}}
+                    @Override public void onRmsChanged(float rmsdB) {{}}
+                    @Override public void onBufferReceived(byte[] buffer) {{}}
+                    @Override public void onEndOfSpeech() {{}}
+                    @Override public void onError(int error) {{
+                        if (isSingle) {{
+                            singleListening = false;
+                            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {{
+                                emitSpeechStatus("Mikrofon-Berechtigung fehlt.");
+                            }} else {{
+                                emitSpeechStatus("Nichts verstanden – tippe erneut oder sag dein Aktivierungswort.");
+                            }}
+                            if (wakeListening) scheduleWakeRestart(500);
+                        }} else {{
+                            if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {{
+                                wakeListening = false;
+                                emitSpeechStatus("Mikrofon-Berechtigung fehlt.");
+                            }} else {{
+                                long delay = (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY || error == SpeechRecognizer.ERROR_CLIENT) ? 900 : 400;
+                                scheduleWakeRestart(delay);
+                            }}
+                        }}
+                    }}
+                    @Override public void onResults(Bundle results) {{
+                        ArrayList<String> list = results != null ? results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                        String best = (list != null && !list.isEmpty()) ? list.get(0) : "";
+                        if (isSingle) {{
+                            singleListening = false;
+                            emitSpeechResult(best, true, true);
+                            if (wakeListening) scheduleWakeRestart(600);
+                        }} else {{
+                            if (!best.isEmpty()) emitSpeechResult(best, true, false);
+                            scheduleWakeRestart(350);
+                        }}
+                    }}
+                    @Override public void onPartialResults(Bundle partialResults) {{
+                        ArrayList<String> list = partialResults != null ? partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION) : null;
+                        if (!isSingle && list != null && !list.isEmpty()) {{
+                            String part = list.get(0);
+                            if (part != null && !part.isEmpty()) {{
+                                emitSpeechResult(part, false, false);
+                            }}
+                        }}
+                    }}
+                    @Override public void onEvent(int eventType, Bundle params) {{}}
+                }});
+                Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "de-DE");
+                intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "de-DE");
+                intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, !isSingle);
+                intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1600L);
+                intent.putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1400L);
+                speechRecognizer.startListening(intent);
+            }} catch (Exception e) {{
+                if (wakeListening && !isSingle) scheduleWakeRestart(1200);
+            }}
+        }});
+    }}
+
+    @Override
+    public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {{
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == 1910 && grantResults != null && grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED) {{
+            if (pendingSingleStart) {{
+                pendingSingleStart = false;
+                singleListening = true;
+                startNativeRecognizerInternal(true);
+            }} else if (pendingWakeStart || wakeListening) {{
+                pendingWakeStart = false;
+                wakeListening = true;
+                startNativeRecognizerInternal(false);
+            }}
+        }}
+    }}
+
     public class LaujuNativeBridge {{
         @JavascriptInterface
         public void requestMicPermission() {{
             runOnUiThread(() -> {{
                 try {{
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {{
-                        if (checkSelfPermission(android.Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {{
-                            requestPermissions(new String[]{{android.Manifest.permission.RECORD_AUDIO}}, 1910);
-                        }}
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !hasMicPermission()) {{
+                        requestPermissions(new String[]{{Manifest.permission.RECORD_AUDIO}}, 1910);
                     }}
                 }} catch (Exception ignored) {{}}
             }});
+        }}
+
+        @JavascriptInterface
+        public void startWakeListening() {{
+            wakeListening = true;
+            singleListening = false;
+            startNativeRecognizerInternal(false);
+        }}
+
+        @JavascriptInterface
+        public void stopWakeListening() {{
+            wakeListening = false;
+            singleListening = false;
+            runOnUiThread(() -> stopNativeRecognizerInternal());
+        }}
+
+        @JavascriptInterface
+        public void startSingleVoiceCommand() {{
+            singleListening = true;
+            startNativeRecognizerInternal(true);
         }}
 
         @JavascriptInterface
@@ -401,6 +585,8 @@ public class MainActivity extends BridgeActivity {{
 
     @Override
     public void onDestroy() {{
+        wakeListening = false;
+        stopNativeRecognizerInternal();
         try {{ stopService(new Intent(this, AudioKeepAliveService.class)); }} catch (Exception ignored) {{}}
         super.onDestroy();
     }}
@@ -433,6 +619,15 @@ def main():
     )
     if "AudioKeepAliveService" not in s:
         s = s.replace("</application>", svc_decl + "    </application>", 1)
+    queries_decl = (
+        '    <queries>\n'
+        '        <intent>\n'
+        '            <action android:name="android.speech.RecognitionService" />\n'
+        '        </intent>\n'
+        '    </queries>\n'
+    )
+    if "android.speech.RecognitionService" not in s:
+        s = s.replace("</manifest>", queries_decl + "</manifest>", 1)
     open(MANIFEST, "w", encoding="utf-8").write(s)
     print("Patched AndroidManifest.xml with Foreground Media Service + WakeLock + WifiLock.")
 
