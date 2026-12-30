@@ -1810,11 +1810,53 @@
       announce("Sprachnachricht verworfen.");
     });
   }
+  const fbIncludePos = document.getElementById("fb-include-pos");
+  const fbPosPreview = document.getElementById("fb-pos-preview");
+  const fbDetails = document.getElementById("fb-details");
+
+  function getCurrentPlaybackContext() {
+    const ep = (currentIndex >= 0 && currentEpisodes[currentIndex]) ? currentEpisodes[currentIndex] : null;
+    if (!ep) return null;
+    const sec = Math.max(0, Math.floor((audio && isFinite(audio.currentTime)) ? audio.currentTime : getSavedPos(ep.id)));
+    let chapTitle = "";
+    if (Array.isArray(ep.chapters) && ep.chapters.length) {
+      for (let i = 0; i < ep.chapters.length; i++) {
+        if (Number(ep.chapters[i].start_sec || 0) <= sec) chapTitle = ep.chapters[i].title || "";
+      }
+    }
+    return {
+      epId: ep.id || "",
+      epTitle: (ep.series ? ep.series + " – " : "") + (ep.title || ""),
+      sec,
+      timeText: fmtTime(sec),
+      chapter: chapTitle,
+    };
+  }
+
+  function updateFbPosPreview() {
+    if (!fbPosPreview) return;
+    const ctx = getCurrentPlaybackContext();
+    if (!fbIncludePos || !fbIncludePos.checked) {
+      fbPosPreview.textContent = "Aktuelle Folge & Stelle werden nicht mitgesendet.";
+      return;
+    }
+    if (!ctx) {
+      fbPosPreview.textContent = "Aktuell keine Folge im Player geladen.";
+      return;
+    }
+    fbPosPreview.textContent = "Wird mitübermittelt: " + ctx.epTitle + " · Stelle " + ctx.timeText + " Min." + (ctx.chapter ? (" (" + ctx.chapter + ")") : "");
+  }
+  if (fbIncludePos) fbIncludePos.addEventListener("change", updateFbPosPreview);
+  if (fbDetails) fbDetails.addEventListener("toggle", updateFbPosPreview);
+  updateFbPosPreview();
+
   if (btnFbSend) {
     btnFbSend.addEventListener("click", async () => {
       if (fbRecorder && fbRecorder.state === "recording") stopFbRecording();
       const text = (fbMessage ? fbMessage.value : "").trim();
-      if (!text && !fbAudioBlob) {
+      const ctx = (fbIncludePos && fbIncludePos.checked) ? getCurrentPlaybackContext() : null;
+      const isBugWithPos = (fbType && fbType.value === "fehler" && ctx);
+      if (!text && !fbAudioBlob && !isBugWithPos) {
         if (fbSendStatus) fbSendStatus.textContent = "Bitte gib einen Text ein oder nimm eine Sprachnachricht auf.";
         announce("Bitte zuerst Text eingeben oder Sprachnachricht aufnehmen.");
         return;
@@ -1833,11 +1875,20 @@
             reader.readAsDataURL(fbAudioBlob);
           });
         }
+        const posPrefix = ctx
+          ? ("[Folge: " + ctx.epTitle + " | Stelle: " + ctx.timeText + " Min. (" + ctx.sec + "s)" + (ctx.chapter ? (" | Kapitel: " + ctx.chapter) : "") + "]\n")
+          : "";
+        const fullMsg = (posPrefix + (text || (ctx ? "Fehler an dieser Stelle gemeldet." : ""))).trim();
         const payload = {
           app: "Laujus Hörspiele",
           type: fbType ? fbType.value : "idee",
-          title: (fbType && fbType.value === "idee") ? "Neue Hörspiel-Idee" : (fbType && fbType.value === "fehler" ? "Fehlermeldung" : "Feedback"),
-          message: text,
+          song_id: ctx ? ctx.epId : "",
+          title: (fbType && fbType.value === "idee")
+            ? "Neue Hörspiel-Idee"
+            : (fbType && fbType.value === "fehler"
+              ? ("Fehlermeldung" + (ctx ? (": " + ctx.epTitle + " @ " + ctx.timeText) : ""))
+              : "Feedback"),
+          message: fullMsg,
           author: (fbAuthor ? fbAuthor.value.trim() : "") || getActiveProfileName() || "Lauri",
           platform: navigator.userAgent.includes("Android") ? "Android" : "Windows",
           audio_base64: audioB64,
