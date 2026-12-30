@@ -1878,6 +1878,10 @@
   const testSection = document.getElementById("test-mode-section");
   const testSummary = document.getElementById("test-mode-summary");
   const testListEl = document.getElementById("test-mode-list");
+  const playerTestBar = document.getElementById("player-test-bar");
+  const btnPlayerQaDone = document.getElementById("btn-player-qa-done");
+  const btnPlayerQaList = document.getElementById("btn-player-qa-list");
+  let activeQaItem = null; // { key, label } of the spot we last jumped to!
 
   function saveQaTested() {
     try { localStorage.setItem("lh_qa_tested", JSON.stringify(qaTestedMap)); } catch (_) {}
@@ -1893,9 +1897,24 @@
       btnTestShowAll.textContent = "Bereits getestete anzeigen: " + (testModeShowAll ? "An" : "Aus");
     }
     if (testSection) testSection.hidden = !testModeEnabled;
+    if (playerTestBar) playerTestBar.hidden = !testModeEnabled;
+    if (btnPlayerQaDone) {
+      if (activeQaItem) {
+        const alreadyDone = Boolean(qaTestedMap[activeQaItem.key]);
+        btnPlayerQaDone.disabled = false;
+        btnPlayerQaDone.textContent = alreadyDone
+          ? ("Bereits getestet (" + activeQaItem.label.slice(0, 32) + ")")
+          : ("Als gehört markieren: " + activeQaItem.label.slice(0, 36));
+      } else {
+        btnPlayerQaDone.disabled = true;
+        btnPlayerQaDone.textContent = "Als gehört markieren (zuerst Test-Stelle wählen)";
+      }
+    }
   }
 
-  function playEpisodeAtSecond(ep, startSec, labelText) {
+  function playEpisodeAtSecond(ep, startSec, labelText, qaKey) {
+    if (qaKey) activeQaItem = { key: qaKey, label: labelText };
+    syncTestModeButtons();
     const targetSeries = getEpisodeSeries(ep);
     const targetSeason = getEpisodeSeason(ep);
     activeSeries = targetSeries;
@@ -1986,7 +2005,7 @@
         bPlay.type = "button";
         bPlay.className = "btn-primary";
         bPlay.textContent = "Ab Stelle anhören (" + fmtTime(item.start_sec || 0) + ")";
-        bPlay.addEventListener("click", () => playEpisodeAtSecond(ep, item.start_sec || 0, item.label));
+        bPlay.addEventListener("click", () => playEpisodeAtSecond(ep, item.start_sec || 0, item.label, key));
 
         const bCheck = document.createElement("button");
         bCheck.type = "button";
@@ -2075,6 +2094,34 @@
       saveQaTested();
       renderTestModePanel();
       announce("Alle Test-Haken wurden zurückgesetzt.");
+    });
+  }
+  if (btnPlayerQaDone) {
+    btnPlayerQaDone.addEventListener("click", () => {
+      if (!activeQaItem) {
+        announce("Bitte wähle zuerst eine Test-Stelle aus der Liste aus.");
+        return;
+      }
+      qaTestedMap[activeQaItem.key] = Date.now();
+      saveQaTested();
+      if (audio && !audio.paused) {
+        userWantsPlay = false;
+        audio.pause();
+        syncPlayButtons();
+      }
+      const doneLabel = activeQaItem.label;
+      renderTestModePanel();
+      announce("Als gehört und getestet markiert: " + doneLabel + ". Tippe auf Zu den Test-Stellen springen für die nächste Stelle.");
+    });
+  }
+  if (btnPlayerQaList) {
+    btnPlayerQaList.addEventListener("click", () => {
+      if (!testSection) return;
+      testSection.hidden = false;
+      testSection.scrollIntoView({ behavior: "smooth", block: "start" });
+      const heading = document.getElementById("test-mode-heading");
+      if (heading) { try { heading.focus({ preventScroll: true }); } catch (_) {} }
+      announce("Bei den Test-Stellen – wähle die nächste Stelle zum Anhören aus.");
     });
   }
   syncTestModeButtons();

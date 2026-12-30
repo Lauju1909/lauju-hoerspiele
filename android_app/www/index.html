@@ -184,6 +184,12 @@
         <button type="button" id="btn-fwd" class="btn-secondary" aria-label="15 Sekunden vor">Vor +15 Sek.</button>
       </div>
 
+      <!-- Test-Modus Schnell-Leiste direkt neben Pause (nur sichtbar wenn Test-Modus aktiv) -->
+      <div id="player-test-bar" class="secondary-transport" role="group" aria-label="Test-Modus Schnell-Aktionen" hidden>
+        <button type="button" id="btn-player-qa-done" class="btn-primary">Als gehört / getestet markieren</button>
+        <button type="button" id="btn-player-qa-list" class="btn-secondary">Zu den Test-Stellen springen</button>
+      </div>
+
       <!-- Schnell-Aktionen: Folgenwechsel, Anfang, Zeit ansagen -->
       <div class="secondary-transport" role="group" aria-label="Folgen-Steuerung und Zeitansage">
         <button type="button" id="btn-prev-ep" class="btn-secondary">Vorherige Folge</button>
@@ -282,7 +288,7 @@
 
     <section id="test-mode-section" class="card" aria-labelledby="test-mode-heading" hidden>
       <div class="section-head">
-        <h2 id="test-mode-heading">Test-Modus: Ungetestete Stellen</h2>
+        <h2 id="test-mode-heading" tabindex="-1">Test-Modus: Ungetestete Stellen</h2>
         <div class="controls-row">
           <button type="button" id="btn-test-show-all" class="btn-small" aria-pressed="false">Bereits getestete anzeigen: Aus</button>
           <button type="button" id="btn-test-mode-off-inline" class="btn-small">Test-Modus beenden</button>
