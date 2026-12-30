@@ -114,6 +114,15 @@
         </div>
       </div>
 
+      <div class="settings-group" role="group" aria-label="Test-Modus für neue und geänderte Stellen">
+        <h3>Test-Modus (Neue &amp; geänderte Stellen prüfen)</h3>
+        <p class="muted">Zeigt nur noch nicht getestete neue Folgen und bei überarbeiteten Folgen gezielt nur die geänderten Stellen zum direkten Anhören und Abhaken.</p>
+        <div class="controls-row">
+          <button type="button" id="btn-test-mode-toggle" class="btn-secondary" aria-pressed="false">Test-Modus: Aus</button>
+          <button type="button" id="btn-test-mode-reset" class="btn-small">Alle Test-Haken zurücksetzen</button>
+        </div>
+      </div>
+
       <div class="settings-group" role="group" aria-label="Offline-Speicher verwalten">
         <h3>Offline-Speicher</h3>
         <p id="offline-status" class="muted">Offline gespeichert: 0 Folgen</p>
@@ -259,6 +268,18 @@
         <button type="button" class="season-tab" data-season="2" aria-pressed="false">Staffel 2</button>
         <button type="button" class="season-tab" data-season="3" aria-pressed="false">Staffel 3</button>
       </div>
+    </section>
+
+    <section id="test-mode-section" class="card" aria-labelledby="test-mode-heading" hidden>
+      <div class="section-head">
+        <h2 id="test-mode-heading">Test-Modus: Ungetestete Stellen</h2>
+        <div class="controls-row">
+          <button type="button" id="btn-test-show-all" class="btn-small" aria-pressed="false">Bereits getestete anzeigen: Aus</button>
+          <button type="button" id="btn-test-mode-off-inline" class="btn-small">Test-Modus beenden</button>
+        </div>
+      </div>
+      <p id="test-mode-summary" class="muted" aria-live="polite"></p>
+      <div id="test-mode-list" class="episode-list" role="list"></div>
     </section>
 
     <section id="episoden" class="card" aria-labelledby="ep-heading">

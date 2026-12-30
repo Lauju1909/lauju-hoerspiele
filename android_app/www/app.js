@@ -1148,6 +1148,7 @@
       t.setAttribute("aria-selected", String(sel));
     });
     renderDynamicSeasonTabs();
+    if (typeof renderTestModePanel === "function") renderTestModePanel();
 
     currentEpisodes = allEpisodes.filter((ep) => {
       if (getEpisodeSeries(ep) !== activeSeries) return false;
@@ -1758,6 +1759,204 @@
       }
     });
   }
+
+  // Test-Modus (QA-Modus): Zeigt nur ungetestete neue Folgen & bei geänderten Folgen NUR die geänderten Stellen
+  let testModeEnabled = false;
+  let testModeShowAll = false;
+  let qaTestedMap = {};
+  try {
+    testModeEnabled = localStorage.getItem("lh_test_mode") === "1";
+    qaTestedMap = JSON.parse(localStorage.getItem("lh_qa_tested") || "{}") || {};
+  } catch (_) {}
+
+  const btnTestToggle = document.getElementById("btn-test-mode-toggle");
+  const btnTestReset = document.getElementById("btn-test-mode-reset");
+  const btnTestShowAll = document.getElementById("btn-test-show-all");
+  const btnTestOffInline = document.getElementById("btn-test-mode-off-inline");
+  const testSection = document.getElementById("test-mode-section");
+  const testSummary = document.getElementById("test-mode-summary");
+  const testListEl = document.getElementById("test-mode-list");
+
+  function saveQaTested() {
+    try { localStorage.setItem("lh_qa_tested", JSON.stringify(qaTestedMap)); } catch (_) {}
+  }
+
+  function syncTestModeButtons() {
+    if (btnTestToggle) {
+      btnTestToggle.setAttribute("aria-pressed", String(testModeEnabled));
+      btnTestToggle.textContent = "Test-Modus: " + (testModeEnabled ? "An" : "Aus");
+    }
+    if (btnTestShowAll) {
+      btnTestShowAll.setAttribute("aria-pressed", String(testModeShowAll));
+      btnTestShowAll.textContent = "Bereits getestete anzeigen: " + (testModeShowAll ? "An" : "Aus");
+    }
+    if (testSection) testSection.hidden = !testModeEnabled;
+  }
+
+  function playEpisodeAtSecond(ep, startSec, labelText) {
+    const targetSeries = getEpisodeSeries(ep);
+    const targetSeason = getEpisodeSeason(ep);
+    activeSeries = targetSeries;
+    activeSeason = targetSeason || "all";
+    try {
+      localStorage.setItem("lh_series", activeSeries);
+      localStorage.setItem("lh_season", activeSeason);
+    } catch (_) {}
+    applyFiltersAndRender(false);
+    const idx = currentEpisodes.findIndex((e) => e.id === ep.id);
+    if (idx < 0) return;
+    const seekTarget = Math.max(0, Number(startSec || 0) - 2);
+    openAndPlayEpisode(idx, true).then(() => {
+      if (!audio) return;
+      const doSeek = () => {
+        try { audio.currentTime = seekTarget; } catch (_) {}
+        audio.play().catch(() => {});
+        updateProgressUI();
+      };
+      if (audio.readyState >= 1) {
+        doSeek();
+      } else {
+        audio.addEventListener("loadedmetadata", doSeek, { once: true });
+      }
+      announce("Test-Modus: Spiele " + labelText + " ab " + fmtTime(seekTarget) + " Min.");
+    });
+  }
+
+  function renderTestModePanel() {
+    syncTestModeButtons();
+    if (!testModeEnabled || !testListEl) return;
+    testListEl.innerHTML = "";
+
+    let totalItems = 0;
+    let untestedCount = 0;
+    let shownCount = 0;
+
+    allEpisodes.forEach((ep) => {
+      const changes = Array.isArray(ep.qa_changes) ? ep.qa_changes : [];
+      const isNewEp = Boolean(ep.qa_new) && changes.length === 0;
+      const items = changes.length > 0
+        ? changes
+        : (isNewEp ? [{ id: ep.id + "__full", label: "Neue Folge komplett anhören", start_sec: 0, note: ep.description || "" }] : []);
+
+      if (!items.length) return;
+
+      const visibleItems = items.filter((item) => {
+        const key = String(item.id || (ep.id + "_" + item.start_sec));
+        totalItems++;
+        const done = Boolean(qaTestedMap[key]);
+        if (!done) untestedCount++;
+        return testModeShowAll || !done;
+      });
+
+      if (!visibleItems.length) return;
+
+      const card = document.createElement("article");
+      card.className = "episode-card";
+      card.setAttribute("role", "listitem");
+
+      const h3 = document.createElement("h3");
+      h3.textContent = (ep.series ? ep.series + " – " : "") + ep.title;
+      card.appendChild(h3);
+
+      const ul = document.createElement("ul");
+      ul.className = "chapter-list";
+      ul.setAttribute("aria-label", "Geänderte Stellen in " + ep.title);
+
+      visibleItems.forEach((item) => {
+        shownCount++;
+        const key = String(item.id || (ep.id + "_" + item.start_sec));
+        const done = Boolean(qaTestedMap[key]);
+        const li = document.createElement("li");
+        li.style.marginBottom = "0.7rem";
+
+        const info = document.createElement("p");
+        info.style.margin = "0 0 0.35rem";
+        info.innerHTML = "<strong>" + (done ? "[Getestet] " : "[Offen] ") + "</strong>";
+        const spanTxt = document.createElement("span");
+        spanTxt.textContent = item.label + " (ab " + fmtTime(item.start_sec || 0) + " Min.)" + (item.note ? " – " + item.note : "");
+        info.appendChild(spanTxt);
+        li.appendChild(info);
+
+        const row = document.createElement("div");
+        row.className = "controls-row";
+
+        const bPlay = document.createElement("button");
+        bPlay.type = "button";
+        bPlay.className = "btn-primary";
+        bPlay.textContent = "Ab Stelle anhören (" + fmtTime(item.start_sec || 0) + ")";
+        bPlay.addEventListener("click", () => playEpisodeAtSecond(ep, item.start_sec || 0, item.label));
+
+        const bCheck = document.createElement("button");
+        bCheck.type = "button";
+        bCheck.className = done ? "btn-small" : "btn-secondary";
+        bCheck.textContent = done ? "Wieder als offen markieren" : "Als getestet abhaken";
+        bCheck.addEventListener("click", () => {
+          if (qaTestedMap[key]) {
+            delete qaTestedMap[key];
+            announce(item.label + " wieder als ungetestet markiert.");
+          } else {
+            qaTestedMap[key] = Date.now();
+            announce(item.label + " als getestet abgehakt.");
+          }
+          saveQaTested();
+          renderTestModePanel();
+        });
+
+        row.appendChild(bPlay);
+        row.appendChild(bCheck);
+        li.appendChild(row);
+        ul.appendChild(li);
+      });
+
+      card.appendChild(ul);
+      testListEl.appendChild(card);
+    });
+
+    const heading = document.getElementById("test-mode-heading");
+    if (heading) heading.textContent = "Test-Modus: " + untestedCount + " ungetestete Stelle(n)";
+    if (testSummary) {
+      if (totalItems === 0) {
+        testSummary.textContent = "Aktuell sind im Katalog keine neuen Test-Stellen hinterlegt.";
+      } else if (untestedCount === 0 && !testModeShowAll) {
+        testSummary.textContent = "Alle " + totalItems + " geänderten Stellen wurden bereits getestet und abgehakt!";
+      } else {
+        testSummary.textContent = "Angezeigt: " + shownCount + " von " + totalItems + " Stellen (" + untestedCount + " noch offen). Bei überarbeiteten Folgen siehst du gezielt nur die neu gemachten Stellen.";
+      }
+    }
+  }
+
+  if (btnTestToggle) {
+    btnTestToggle.addEventListener("click", () => {
+      testModeEnabled = !testModeEnabled;
+      try { localStorage.setItem("lh_test_mode", testModeEnabled ? "1" : "0"); } catch (_) {}
+      renderTestModePanel();
+      announce("Test-Modus " + (testModeEnabled ? "aktiviert." : "deaktiviert."));
+    });
+  }
+  if (btnTestOffInline) {
+    btnTestOffInline.addEventListener("click", () => {
+      testModeEnabled = false;
+      try { localStorage.setItem("lh_test_mode", "0"); } catch (_) {}
+      renderTestModePanel();
+      announce("Test-Modus deaktiviert.");
+    });
+  }
+  if (btnTestShowAll) {
+    btnTestShowAll.addEventListener("click", () => {
+      testModeShowAll = !testModeShowAll;
+      renderTestModePanel();
+      announce("Bereits getestete Stellen anzeigen: " + (testModeShowAll ? "An" : "Aus"));
+    });
+  }
+  if (btnTestReset) {
+    btnTestReset.addEventListener("click", () => {
+      qaTestedMap = {};
+      saveQaTested();
+      renderTestModePanel();
+      announce("Alle Test-Haken wurden zurückgesetzt.");
+    });
+  }
+  syncTestModeButtons();
 
   const refBtn = document.getElementById("btn-refresh");
   if (refBtn) refBtn.addEventListener("click", loadCatalog);
