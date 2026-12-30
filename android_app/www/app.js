@@ -331,7 +331,7 @@
         btnPlaySeason.textContent = "Ganze Staffel pausieren";
         btnPlaySeason.setAttribute("aria-pressed", "true");
       } else {
-        const hasSaved = currentEpisodes.some((e) => getSavedPos(e.id) > 5);
+        const hasSaved = currentEpisodes.some((e) => getSavedPos(e.id) > 5 || isEpDone(e.id));
         btnPlaySeason.textContent = hasSaved ? "Ganze Staffel fortsetzen" : "Ganze Staffel abspielen";
         btnPlaySeason.setAttribute("aria-pressed", "false");
       }
@@ -865,19 +865,48 @@
         syncPlayButtons();
         return;
       }
-      autoNextEnabled = true;
-      updateAutoNextBtn();
+      autoNextEpEnabled = true;
+      try { localStorage.setItem("lh_auto_next_ep", "true"); } catch (_) {}
+      updateAutoNextBtns();
       let targetIdx = 0;
+      let resumedFromDone = false;
       try {
         const lastEpId = localStorage.getItem(profileKey("last_ep")) || "";
         const lastIdx = currentEpisodes.findIndex((e) => e.id === lastEpId);
-        if (lastIdx >= 0 && getSavedPos(currentEpisodes[lastIdx].id) > 5) {
+        if (lastIdx >= 0 && !isEpDone(currentEpisodes[lastIdx].id) && getSavedPos(currentEpisodes[lastIdx].id) > 5) {
           targetIdx = lastIdx;
+        } else if (lastIdx >= 0 && isEpDone(currentEpisodes[lastIdx].id)) {
+          // Last episode in this season was finished -> jump straight to the next unfinished episode!
+          let nextIdx = -1;
+          for (let i = lastIdx + 1; i < currentEpisodes.length; i++) {
+            if (!isEpDone(currentEpisodes[i].id)) { nextIdx = i; break; }
+          }
+          if (nextIdx >= 0) {
+            targetIdx = nextIdx;
+            resumedFromDone = true;
+          } else {
+            const firstUnfinished = currentEpisodes.findIndex((e) => !isEpDone(e.id));
+            targetIdx = firstUnfinished >= 0 ? firstUnfinished : 0;
+            resumedFromDone = firstUnfinished >= 0;
+          }
         } else {
+          // Check for any in-progress episode first, otherwise first unfinished episode after finished ones
+          let foundInProgress = -1;
           for (let i = currentEpisodes.length - 1; i >= 0; i--) {
-            if (getSavedPos(currentEpisodes[i].id) > 5) {
-              targetIdx = i;
+            if (!isEpDone(currentEpisodes[i].id) && getSavedPos(currentEpisodes[i].id) > 5) {
+              foundInProgress = i;
               break;
+            }
+          }
+          if (foundInProgress >= 0) {
+            targetIdx = foundInProgress;
+          } else {
+            const firstUnfinished = currentEpisodes.findIndex((e) => !isEpDone(e.id));
+            if (firstUnfinished > 0) {
+              targetIdx = firstUnfinished;
+              resumedFromDone = true;
+            } else {
+              targetIdx = 0;
             }
           }
         }
@@ -887,6 +916,8 @@
       openAndPlayEpisode(targetIdx, true);
       if (sp > 5) {
         announce("Setze ganze Staffel fort bei " + ep.title + " (" + fmtTime(sp) + " Min.).");
+      } else if (resumedFromDone) {
+        announce("Setze ganze Staffel fort mit der nächsten Folge: " + ep.title);
       } else {
         announce("Starte ganze Staffel: " + ep.title);
       }
