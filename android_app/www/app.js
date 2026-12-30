@@ -1977,8 +1977,18 @@
       } else {
         audio.addEventListener("loadedmetadata", doSeek, { once: true });
       }
-      announce("Test-Modus: Spiele " + labelText + " ab " + fmtTime(seekTarget) + " Min.");
+      if (btnPlay) { try { btnPlay.focus({ preventScroll: false }); } catch (_) {} }
+      announce("Test-Modus: Spiele " + labelText + " ab " + fmtTime(seekTarget) + " Min. Fokus auf Pause.");
     });
+  }
+
+  function jumpToTestModeList(msg) {
+    if (!testSection) return;
+    testSection.hidden = false;
+    testSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    const heading = document.getElementById("test-mode-heading");
+    if (heading) { try { heading.focus({ preventScroll: true }); } catch (_) {} }
+    if (msg) announce(msg);
   }
 
   function renderTestModePanel() {
@@ -2145,6 +2155,25 @@
       announce("Alle Test-Haken und Meldungen wurden zurückgesetzt.");
     });
   }
+  if (btnPlayerQaDone) {
+    btnPlayerQaDone.addEventListener("click", () => {
+      if (!activeQaItem) {
+        announce("Bitte wähle zuerst eine Test-Stelle aus der Liste aus.");
+        return;
+      }
+      qaTestedMap[activeQaItem.key] = Date.now();
+      delete qaBadMap[activeQaItem.key];
+      saveQaTested();
+      if (audio && !audio.paused) {
+        userWantsPlay = false;
+        audio.pause();
+        syncPlayButtons();
+      }
+      const doneLabel = activeQaItem.label;
+      renderTestModePanel();
+      jumpToTestModeList("Als gehört und getestet markiert: " + doneLabel + ". Zurück bei den Test-Stellen.");
+    });
+  }
   if (btnPlayerQaBad) {
     btnPlayerQaBad.addEventListener("click", () => {
       if (!activeQaItem) {
@@ -2156,35 +2185,15 @@
         audio.pause();
         syncPlayButtons();
       }
-      reportQaSpotBad(activeQaItem);
-    });
-  }
-  if (btnPlayerQaDone) {
-    btnPlayerQaDone.addEventListener("click", () => {
-      if (!activeQaItem) {
-        announce("Bitte wähle zuerst eine Test-Stelle aus der Liste aus.");
-        return;
-      }
-      qaTestedMap[activeQaItem.key] = Date.now();
-      saveQaTested();
-      if (audio && !audio.paused) {
-        userWantsPlay = false;
-        audio.pause();
-        syncPlayButtons();
-      }
-      const doneLabel = activeQaItem.label;
-      renderTestModePanel();
-      announce("Als gehört und getestet markiert: " + doneLabel + ". Tippe auf Zu den Test-Stellen springen für die nächste Stelle.");
+      const badItem = activeQaItem;
+      reportQaSpotBad(badItem).then(() => {
+        jumpToTestModeList("Als noch nicht gut gemeldet: " + badItem.label + ". Zurück bei den Test-Stellen.");
+      });
     });
   }
   if (btnPlayerQaList) {
     btnPlayerQaList.addEventListener("click", () => {
-      if (!testSection) return;
-      testSection.hidden = false;
-      testSection.scrollIntoView({ behavior: "smooth", block: "start" });
-      const heading = document.getElementById("test-mode-heading");
-      if (heading) { try { heading.focus({ preventScroll: true }); } catch (_) {} }
-      announce("Bei den Test-Stellen – wähle die nächste Stelle zum Anhören aus.");
+      jumpToTestModeList("Bei den Test-Stellen – wähle die nächste Stelle zum Anhören aus.");
     });
   }
   syncTestModeButtons();
