@@ -1085,19 +1085,69 @@
     }
   }
 
+  function renderDynamicSeasonTabs() {
+    const container = document.querySelector(".season-tabs");
+    if (!container) return;
+    const seasons = Array.from(
+      new Set(
+        allEpisodes
+          .filter((ep) => getEpisodeSeries(ep) === activeSeries)
+          .map((ep) => getEpisodeSeason(ep))
+          .filter((s) => s !== "" && s !== "null" && s !== "undefined")
+      )
+    ).sort((a, b) => Number(a) - Number(b));
+
+    if (activeSeason !== "all" && !seasons.includes(activeSeason)) {
+      activeSeason = "all";
+      try { localStorage.setItem("lh_season", activeSeason); } catch (_) {}
+    }
+
+    const key = seasons.join(",");
+    if (container.getAttribute("data-rendered-seasons") !== key) {
+      container.setAttribute("data-rendered-seasons", key);
+      container.innerHTML = "";
+
+      const allBtn = document.createElement("button");
+      allBtn.type = "button";
+      allBtn.className = "season-tab";
+      allBtn.setAttribute("data-season", "all");
+      allBtn.textContent = "Alle Staffeln";
+      container.appendChild(allBtn);
+
+      seasons.forEach((s) => {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "season-tab";
+        b.setAttribute("data-season", s);
+        b.textContent = "Staffel " + s;
+        container.appendChild(b);
+      });
+
+      container.querySelectorAll(".season-tab").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          activeSeason = btn.getAttribute("data-season") || "all";
+          try { localStorage.setItem("lh_season", activeSeason); } catch (_) {}
+          applyFiltersAndRender(true);
+        });
+      });
+    }
+
+    container.querySelectorAll(".season-tab").forEach((b) => {
+      const pr = b.getAttribute("data-season") === activeSeason;
+      b.setAttribute("aria-pressed", String(pr));
+    });
+  }
+
   function applyFiltersAndRender(shouldAnnounce) {
     if (!listEl) return;
     listEl.innerHTML = "";
 
-    // Update tab & season button ARIA states
+    // Update tab & dynamic season buttons (unlimited seasons whenever episodes exist)
     document.querySelectorAll(".series-tab").forEach((t) => {
       const sel = t.getAttribute("data-series") === activeSeries;
       t.setAttribute("aria-selected", String(sel));
     });
-    document.querySelectorAll(".season-tab").forEach((b) => {
-      const pr = b.getAttribute("data-season") === activeSeason;
-      b.setAttribute("aria-pressed", String(pr));
-    });
+    renderDynamicSeasonTabs();
 
     currentEpisodes = allEpisodes.filter((ep) => {
       if (getEpisodeSeries(ep) !== activeSeries) return false;
