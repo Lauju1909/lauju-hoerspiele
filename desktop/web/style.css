@@ -25,6 +25,47 @@ html[data-theme="light"] {
   --focus: #0369a1;
 }
 
+html[data-theme="hc-dark"] {
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-alt: #161616;
+  --fg: #ffffff;
+  --muted: #f1f5f9;
+  --accent: #ffe600;
+  --accent-fg: #000000;
+  --link: #00e5ff;
+  --border: #ffffff;
+  --focus: #ffe600;
+}
+
+/* Okabe-Ito colorblind-safe: Red-Green deficiency (Deuteranopia / Protanopia) */
+html[data-theme="cb-rg"] {
+  --bg: #0b1320;
+  --surface: #132036;
+  --surface-alt: #1c2e4a;
+  --fg: #f8fafc;
+  --muted: #dbeafe;
+  --accent: #e69f00;
+  --accent-fg: #0b1320;
+  --link: #56b4e9;
+  --border: #3b6ea5;
+  --focus: #f0e442;
+}
+
+/* Okabe-Ito colorblind-safe: Blue-Yellow deficiency (Tritanopia) */
+html[data-theme="cb-by"] {
+  --bg: #101418;
+  --surface: #192128;
+  --surface-alt: #232f39;
+  --fg: #f8fafc;
+  --muted: #e2e8f0;
+  --accent: #cc79a7;
+  --accent-fg: #101418;
+  --link: #00c49a;
+  --border: #4a6073;
+  --focus: #ff6b8b;
+}
+
 html[data-font="large"] { --font-scale: 1.18; }
 html[data-font="xlarge"] { --font-scale: 1.38; }
 

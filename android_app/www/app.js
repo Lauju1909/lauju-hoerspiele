@@ -638,31 +638,122 @@
     } catch (_) {}
   }
 
-  function updateAutoNextBtn() {
-    if (!btnAutoNext) return;
-    btnAutoNext.setAttribute("aria-pressed", String(autoNextEnabled));
-    btnAutoNext.textContent = "Nächste Folge & nächste Staffel: " + (autoNextEnabled ? "An" : "Aus");
+  let autoNextEpEnabled = true;
+  let autoNextSeasonEnabled = true;
+  try {
+    const legacy = localStorage.getItem("lh_auto_next");
+    const savedEp = localStorage.getItem("lh_auto_next_ep");
+    const savedSeason = localStorage.getItem("lh_auto_next_season");
+    autoNextEpEnabled = savedEp !== null ? (savedEp !== "false") : (legacy !== "false");
+    autoNextSeasonEnabled = savedSeason !== null ? (savedSeason !== "false") : (legacy !== "false");
+  } catch (_) {}
+
+  const btnAutoNextEp = document.getElementById("btn-autoplay-ep");
+  const btnAutoNextSeason = document.getElementById("btn-autoplay-season");
+  function updateAutoNextBtns() {
+    if (btnAutoNextEp) {
+      btnAutoNextEp.setAttribute("aria-pressed", String(autoNextEpEnabled));
+      btnAutoNextEp.textContent = "Nächste Folge automatisch: " + (autoNextEpEnabled ? "An" : "Aus");
+    }
+    if (btnAutoNextSeason) {
+      btnAutoNextSeason.setAttribute("aria-pressed", String(autoNextSeasonEnabled));
+      btnAutoNextSeason.textContent = "Nächste Staffel automatisch: " + (autoNextSeasonEnabled ? "An" : "Aus");
+    }
   }
-  updateAutoNextBtn();
-  if (btnAutoNext) {
-    btnAutoNext.addEventListener("click", () => {
-      autoNextEnabled = !autoNextEnabled;
-      try { localStorage.setItem("lh_auto_next", String(autoNextEnabled)); } catch (_) {}
-      updateAutoNextBtn();
-      announce("Automatisches Weiterspielen (Folge und Staffel): " + (autoNextEnabled ? "Eingeschaltet" : "Ausgeschaltet"));
+  updateAutoNextBtns();
+  if (btnAutoNextEp) {
+    btnAutoNextEp.addEventListener("click", () => {
+      autoNextEpEnabled = !autoNextEpEnabled;
+      try { localStorage.setItem("lh_auto_next_ep", String(autoNextEpEnabled)); } catch (_) {}
+      updateAutoNextBtns();
+      announce("Nächste Folge automatisch abspielen: " + (autoNextEpEnabled ? "Eingeschaltet" : "Ausgeschaltet"));
     });
+  }
+  if (btnAutoNextSeason) {
+    btnAutoNextSeason.addEventListener("click", () => {
+      autoNextSeasonEnabled = !autoNextSeasonEnabled;
+      try { localStorage.setItem("lh_auto_next_season", String(autoNextSeasonEnabled)); } catch (_) {}
+      updateAutoNextBtns();
+      announce("Nächste Staffel automatisch starten: " + (autoNextSeasonEnabled ? "Eingeschaltet" : "Ausgeschaltet"));
+    });
+  }
+
+  function fmtBytes(bytes) {
+    const b = Number(bytes || 0);
+    if (b >= 1024 * 1024 * 1024) return (b / (1024 * 1024 * 1024)).toFixed(2).replace(".", ",") + " GB";
+    return (b / (1024 * 1024)).toFixed(1).replace(".", ",") + " MB";
   }
 
   async function refreshOfflineList() {
     offlineUrls = new Set();
+    let usedBytes = 0;
+    const sizeByUrl = {};
     if ("caches" in window) {
       try {
         const cache = await caches.open(OFFLINE_CACHE);
         const keys = await cache.keys();
-        keys.forEach((req) => offlineUrls.add(req.url));
+        for (let i = 0; i < keys.length; i++) {
+          const u = keys[i].url;
+          offlineUrls.add(u);
+          const epMatch = allEpisodes.find((e) => e.audio_url === u);
+          if (epMatch && epMatch.bytes) {
+            sizeByUrl[u] = Number(epMatch.bytes);
+            usedBytes += Number(epMatch.bytes);
+          } else {
+            try {
+              const resp = await cache.match(u);
+              const cl = resp && resp.headers ? Number(resp.headers.get("content-length") || 0) : 0;
+              if (cl > 0) { sizeByUrl[u] = cl; usedBytes += cl; }
+            } catch (_) {}
+          }
+        }
       } catch (_) {}
     }
-    if (offlineStatusEl) offlineStatusEl.textContent = "Offline gespeichert: " + offlineUrls.size + " Folgen";
+    if (offlineStatusEl) {
+      offlineStatusEl.textContent = "Offline gespeichert: " + offlineUrls.size + " Folge(n) (" + fmtBytes(usedBytes) + " belegt)";
+    }
+    const quotaEl = document.getElementById("offline-quota-status");
+    if (quotaEl) {
+      if (navigator.storage && typeof navigator.storage.estimate === "function") {
+        try {
+          const est = await navigator.storage.estimate();
+          const avail = Math.max(0, Number(est.quota || 0) - Number(est.usage || 0));
+          quotaEl.textContent = "Verfügbarer freier Speicherplatz: ca. " + fmtBytes(avail) + " (Gesamt genutzt: " + fmtBytes(est.usage || usedBytes) + ")";
+        } catch (_) {
+          quotaEl.textContent = "Speicherplatz-Abfrage wird auf diesem Gerät nicht im Detail unterstützt.";
+        }
+      } else {
+        quotaEl.textContent = "";
+      }
+    }
+    const offListEl = document.getElementById("offline-ep-list");
+    if (offListEl) {
+      offListEl.innerHTML = "";
+      if (offlineUrls.size > 0) {
+        Array.from(offlineUrls).forEach((u) => {
+          const ep = allEpisodes.find((e) => e.audio_url === u);
+          const li = document.createElement("li");
+          li.style.marginBottom = "0.4rem";
+          const label = (ep ? ep.title : u.split("/").pop()) + " (" + fmtBytes(sizeByUrl[u] || (ep && ep.bytes) || 0) + ") ";
+          li.appendChild(document.createTextNode(label));
+          const delBtn = document.createElement("button");
+          delBtn.type = "button";
+          delBtn.className = "btn-small";
+          delBtn.textContent = "Löschen";
+          delBtn.addEventListener("click", async () => {
+            try {
+              const cache = await caches.open(OFFLINE_CACHE);
+              await cache.delete(u);
+              await refreshOfflineList();
+              applyFiltersAndRender(false);
+              announce("Offline-Folge gelöscht: " + (ep ? ep.title : ""));
+            } catch (_) {}
+          });
+          li.appendChild(delBtn);
+          offListEl.appendChild(li);
+        });
+      }
+    }
     const curEp = currentEpisodes[currentIndex];
     if (btnOfflineCurrent && curEp) {
       btnOfflineCurrent.textContent = offlineUrls.has(curEp.audio_url) ? "Offline gespeichert (Löschen)" : "Offline speichern";
@@ -956,21 +1047,27 @@
     });
   });
 
-  const themeBtn = document.getElementById("btn-theme");
-  if (themeBtn) {
-    themeBtn.addEventListener("click", () => {
-      const next = html.getAttribute("data-theme") === "dark" ? "light" : "dark";
-      html.setAttribute("data-theme", next);
-      themeBtn.setAttribute("aria-pressed", String(next === "light"));
-      themeBtn.textContent = next === "light" ? "Weltraum-Dunkel" : "Heller Kontrast";
-      try { localStorage.setItem("lh_theme", next); } catch (_) {}
-    });
+  const themeSelect = document.getElementById("theme-select");
+  function applyTheme(themeId, shouldAnnounce) {
+    const valid = ["dark", "light", "hc-dark", "cb-rg", "cb-by"];
+    const t = valid.includes(themeId) ? themeId : "dark";
+    html.setAttribute("data-theme", t);
+    if (themeSelect) themeSelect.value = t;
+    try { localStorage.setItem("lh_theme", t); } catch (_) {}
+    if (shouldAnnounce && themeSelect) {
+      const opt = themeSelect.options[themeSelect.selectedIndex];
+      announce("Farbschema geändert auf: " + (opt ? opt.textContent : t));
+    }
+  }
+  if (themeSelect) {
+    themeSelect.addEventListener("change", () => applyTheme(themeSelect.value, true));
   }
 
   try {
     const sf = localStorage.getItem("lh_font");
     if (sf) { const b = document.querySelector(`[data-set-font="${sf}"]`); if (b) b.click(); }
-    if (localStorage.getItem("lh_theme") === "light" && themeBtn) themeBtn.click();
+    const st = localStorage.getItem("lh_theme");
+    if (st) applyTheme(st, false);
   } catch (_) {}
 
   async function openAndPlayEpisode(idx, autoplay) {
@@ -1436,17 +1533,17 @@
         announce("Folge beendet – Einschlaf-Timer hat gestoppt.");
         return;
       }
-      if (!autoNextEnabled) {
-        applyFiltersAndRender(false);
-        announce("Folge beendet.");
-        return;
-      }
       if (currentIndex >= 0 && currentIndex < currentEpisodes.length - 1) {
-        openAndPlayEpisode(currentIndex + 1, true);
+        if (autoNextEpEnabled) {
+          openAndPlayEpisode(currentIndex + 1, true);
+          return;
+        }
+        applyFiltersAndRender(false);
+        announce("Folge beendet. Automatisches Weiterspielen zur nächsten Folge ist ausgeschaltet.");
         return;
       }
-      // Seamless Season 1 -> Season 2 continuation!
-      if (activeSeason !== "all") {
+      // Seamless next-season continuation (only if autoNextSeasonEnabled is ON!)
+      if (activeSeason !== "all" && autoNextSeasonEnabled) {
         const nextSeason = String(parseInt(activeSeason, 10) + 1);
         const nextSeasonEps = allEpisodes.filter((e) => getEpisodeSeries(e) === activeSeries && getEpisodeSeason(e) === nextSeason);
         if (nextSeasonEps.length > 0) {
@@ -1458,7 +1555,8 @@
           return;
         }
       }
-      announce("Alle Folgen dieser Reihe wurden abgespielt.");
+      applyFiltersAndRender(false);
+      announce(autoNextSeasonEnabled ? "Alle Folgen dieser Reihe wurden abgespielt." : "Staffel beendet. Automatisches Starten der nächsten Staffel ist ausgeschaltet.");
     });
   }
   window.addEventListener("pagehide", () => saveCurrentPos(true));
@@ -1929,21 +2027,40 @@
     }
   }
 
+  function setTestMode(enable) {
+    testModeEnabled = Boolean(enable);
+    try { localStorage.setItem("lh_test_mode", testModeEnabled ? "1" : "0"); } catch (_) {}
+    if (testModeEnabled) {
+      if (!profilesList.some((p) => p.id === "test_profile")) {
+        profilesList.push({ id: "test_profile", name: "Test" });
+        try { localStorage.setItem("lh_profiles_list", JSON.stringify(profilesList)); } catch (_) {}
+      }
+      if (activeProfileId !== "test_profile") {
+        try { localStorage.setItem("lh_prev_profile", activeProfileId); } catch (_) {}
+        switchProfile("test_profile");
+      }
+    } else if (activeProfileId === "test_profile") {
+      let prev = "default";
+      try { prev = localStorage.getItem("lh_prev_profile") || "default"; } catch (_) {}
+      if (!profilesList.some((p) => p.id === prev)) prev = "default";
+      switchProfile(prev);
+    }
+    renderTestModePanel();
+    announce(testModeEnabled ? "Test-Modus aktiviert und automatisch auf Profil Test gewechselt." : "Test-Modus deaktiviert und zurück zum vorherigen Profil gewechselt.");
+  }
+
   if (btnTestToggle) {
-    btnTestToggle.addEventListener("click", () => {
-      testModeEnabled = !testModeEnabled;
-      try { localStorage.setItem("lh_test_mode", testModeEnabled ? "1" : "0"); } catch (_) {}
-      renderTestModePanel();
-      announce("Test-Modus " + (testModeEnabled ? "aktiviert." : "deaktiviert."));
-    });
+    btnTestToggle.addEventListener("click", () => setTestMode(!testModeEnabled));
   }
   if (btnTestOffInline) {
-    btnTestOffInline.addEventListener("click", () => {
-      testModeEnabled = false;
-      try { localStorage.setItem("lh_test_mode", "0"); } catch (_) {}
-      renderTestModePanel();
-      announce("Test-Modus deaktiviert.");
-    });
+    btnTestOffInline.addEventListener("click", () => setTestMode(false));
+  }
+  if (testModeEnabled && activeProfileId !== "test_profile") {
+    if (!profilesList.some((p) => p.id === "test_profile")) {
+      profilesList.push({ id: "test_profile", name: "Test" });
+      try { localStorage.setItem("lh_profiles_list", JSON.stringify(profilesList)); } catch (_) {}
+    }
+    switchProfile("test_profile");
   }
   if (btnTestShowAll) {
     btnTestShowAll.addEventListener("click", () => {
