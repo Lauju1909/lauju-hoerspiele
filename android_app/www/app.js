@@ -2851,6 +2851,65 @@
   const refBtn = document.getElementById("btn-refresh");
   if (refBtn) refBtn.addEventListener("click", loadCatalog);
 
+  // Live-Auto-Update: prüft alle 45s (und beim App-Fokus), ob eine neuere MP3-Variante live ist,
+  // lädt sie sofort nach und spielt nahtlos an exakt derselben Stelle weiter!
+  let _liveAudioSig = "";
+  let _liveAudioBase = "";
+  let _liveSwapping = false;
+
+  async function _checkLiveEpisodeUpdate() {
+    if (!audio || !audio.src || _liveSwapping) return;
+    if (audio.src.startsWith("blob:") || audio.src.startsWith("data:") || audio.src.startsWith("file:")) return;
+    const baseUrl = audio.src.split("?")[0];
+    if (!baseUrl.endsWith(".mp3")) return;
+    try {
+      const resp = await fetch(baseUrl + "?chk=" + Date.now(), { method: "HEAD", cache: "no-store" });
+      if (!resp.ok) return;
+      const sig = (resp.headers.get("etag") || "") + "|" + (resp.headers.get("last-modified") || "") + "|" + (resp.headers.get("content-length") || "");
+      if (!sig || sig === "||") return;
+      if (_liveAudioBase !== baseUrl) {
+        _liveAudioBase = baseUrl;
+        _liveAudioSig = sig;
+        return;
+      }
+      if (_liveAudioSig && sig !== _liveAudioSig) {
+        _liveSwapping = true;
+        _liveAudioSig = sig;
+        const resumeAt = audio.currentTime || 0;
+        const wasPlaying = !audio.paused && !audio.ended;
+        if (typeof announce === "function") {
+          announce("Neue überarbeitete Version dieser Folge geladen – spiele an derselben Stelle weiter!");
+        }
+        audio.src = baseUrl + "?v=" + Date.now();
+        audio.load();
+        audio.addEventListener("loadedmetadata", () => {
+          try {
+            const safePos = Math.min(resumeAt, Math.max(0, (audio.duration || resumeAt) - 1));
+            if (safePos > 0.5) audio.currentTime = safePos;
+          } catch (_) {}
+          if (wasPlaying) audio.play().catch(() => {});
+          _liveSwapping = false;
+        }, { once: true });
+        setTimeout(() => { _liveSwapping = false; }, 8000);
+      }
+    } catch (_) {}
+  }
+
+  if (audio) {
+    audio.addEventListener("loadedmetadata", () => {
+      const b = (audio.src || "").split("?")[0];
+      if (b && b !== _liveAudioBase && b.endsWith(".mp3")) {
+        _liveAudioBase = "";
+        _liveAudioSig = "";
+        _checkLiveEpisodeUpdate();
+      }
+    });
+    setInterval(_checkLiveEpisodeUpdate, 45000);
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden) _checkLiveEpisodeUpdate();
+    });
+  }
+
   refreshOfflineList().then(() => loadCatalog());
   if (typeof checkAppUpdate === "function") checkAppUpdate(false);
 })();
