@@ -760,6 +760,84 @@
     }
   }
 
+  // --- Mobile-Data-Saver (spart ~80 % mobile Daten via Opus 40 kbit/s + preload=none + gedrosselte Checks) ---
+  const dataSaverSelect = document.getElementById("data-saver-select");
+  const dataSaverStatusEl = document.getElementById("data-saver-status");
+  let dataSaverMode = "auto";
+  try {
+    const savedDs = localStorage.getItem("lh_data_saver");
+    if (savedDs === "on" || savedDs === "off" || savedDs === "auto") dataSaverMode = savedDs;
+  } catch (_) {}
+
+  function supportsOpusAudio() {
+    try {
+      const a = audio || document.createElement("audio");
+      return !!(a && typeof a.canPlayType === "function" && a.canPlayType('audio/ogg; codecs="opus"') !== "");
+    } catch (_) { return false; }
+  }
+
+  function isCellularConnection() {
+    try {
+      const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+      if (!c) return false;
+      if (c.saveData) return true;
+      if (c.type && String(c.type).toLowerCase() === "cellular") return true;
+      if (c.effectiveType && /^(slow-2g|2g|3g)$/i.test(String(c.effectiveType))) return true;
+    } catch (_) {}
+    return false;
+  }
+
+  function isDataSaverActive() {
+    if (dataSaverMode === "on") return true;
+    if (dataSaverMode === "off") return false;
+    return isCellularConnection();
+  }
+
+  function toMobileAudioUrl(url) {
+    if (!url || !supportsOpusAudio()) return url;
+    const clean = String(url).split("?")[0];
+    if (clean.includes("/audio/") && clean.toLowerCase().endsWith(".mp3")) {
+      return clean.replace("/audio/", "/audio_mobile/").replace(/\.mp3$/i, ".ogg");
+    }
+    return url;
+  }
+
+  function applyDataSaverSettings() {
+    const active = isDataSaverActive();
+    if (audio) {
+      audio.preload = active ? "none" : "metadata";
+    }
+    if (dataSaverSelect && dataSaverSelect.value !== dataSaverMode) {
+      dataSaverSelect.value = dataSaverMode;
+    }
+    if (dataSaverStatusEl) {
+      if (active) {
+        dataSaverStatusEl.textContent = "Datensparmodus AKTIV: Sparsame Opus-Streams (~80 % weniger Daten), kein Vorladen im Hintergrund.";
+      } else if (dataSaverMode === "auto") {
+        dataSaverStatusEl.textContent = "WLAN erkannt: Volle MP3-Qualität aktiv. Bei mobilen Daten wird automatisch gespart (~80 % weniger Daten).";
+      } else {
+        dataSaverStatusEl.textContent = "Datensparmodus AUS: Immer volle MP3-Qualität.";
+      }
+    }
+  }
+
+  if (dataSaverSelect) {
+    dataSaverSelect.value = dataSaverMode;
+    dataSaverSelect.addEventListener("change", () => {
+      dataSaverMode = dataSaverSelect.value || "auto";
+      try { localStorage.setItem("lh_data_saver", dataSaverMode); } catch (_) {}
+      applyDataSaverSettings();
+      announce("Datensparmodus geändert: " + (isDataSaverActive() ? "Aktiv (ca. 80 Prozent weniger Daten)" : "Standard / WLAN"));
+    });
+  }
+  try {
+    const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+    if (conn && typeof conn.addEventListener === "function") {
+      conn.addEventListener("change", applyDataSaverSettings);
+    }
+  } catch (_) {}
+  applyDataSaverSettings();
+
   async function toggleOfflineEpisode(ep) {
     if (!ep || !ep.audio_url) return;
     if (!("caches" in window)) {
@@ -774,8 +852,13 @@
         applyFiltersAndRender(false);
         announce("Aus Offline-Speicher entfernt: " + ep.title);
       } else {
-        announce("Lade für Offline-Nutzung herunter: " + ep.title + " ...");
-        const resp = await fetch(ep.audio_url);
+        const useMobile = isDataSaverActive();
+        const mobUrl = useMobile ? toMobileAudioUrl(ep.audio_url) : ep.audio_url;
+        announce("Lade für Offline-Nutzung herunter" + (useMobile && mobUrl !== ep.audio_url ? " (Datenspar-Version)" : "") + ": " + ep.title + " ...");
+        let resp = await fetch(mobUrl);
+        if (!resp.ok && mobUrl !== ep.audio_url) {
+          resp = await fetch(ep.audio_url);
+        }
         if (!resp.ok) throw new Error("HTTP " + resp.status);
         await cache.put(ep.audio_url, resp.clone());
         await refreshOfflineList();
@@ -803,8 +886,18 @@
         }
       } catch (_) {}
     }
-    const sep = url.includes("?") ? "&" : "?";
-    return { src: `${url}${sep}v=${audioCacheBust}`, isOffline: false };
+    let chosenUrl = url;
+    if (isDataSaverActive()) {
+      const mobUrl = toMobileAudioUrl(url);
+      if (mobUrl !== url) {
+        try {
+          const h = await fetch(mobUrl, { method: "HEAD" });
+          if (h.ok) chosenUrl = mobUrl;
+        } catch (_) {}
+      }
+    }
+    const sep = chosenUrl.includes("?") ? "&" : "?";
+    return { src: `${chosenUrl}${sep}v=${audioCacheBust}`, isOffline: false };
   }
 
   let audioCacheBust = Date.now();
@@ -2851,17 +2944,22 @@
   const refBtn = document.getElementById("btn-refresh");
   if (refBtn) refBtn.addEventListener("click", loadCatalog);
 
-  // Live-Auto-Update: prüft alle 45s (und beim App-Fokus), ob eine neuere MP3-Variante live ist,
-  // lädt sie sofort nach und spielt nahtlos an exakt derselben Stelle weiter!
+  // Live-Auto-Update: prüft im WLAN alle 45s (bei mobilen Daten sparsam alle 5 Min. und nie im Hintergrund),
+  // ob eine neuere Audio-Variante live ist, lädt sie sofort nach und spielt nahtlos an exakt derselben Stelle weiter!
   let _liveAudioSig = "";
   let _liveAudioBase = "";
   let _liveSwapping = false;
+  let _lastLiveCheckAt = 0;
 
-  async function _checkLiveEpisodeUpdate() {
+  async function _checkLiveEpisodeUpdate(force) {
     if (!audio || !audio.src || _liveSwapping) return;
+    if (document.hidden && !force) return;
+    const minGap = isDataSaverActive() ? 300000 : 42000;
+    if (!force && (Date.now() - _lastLiveCheckAt) < minGap) return;
     if (audio.src.startsWith("blob:") || audio.src.startsWith("data:") || audio.src.startsWith("file:")) return;
     const baseUrl = audio.src.split("?")[0];
-    if (!baseUrl.endsWith(".mp3")) return;
+    if (!baseUrl.endsWith(".mp3") && !baseUrl.endsWith(".ogg")) return;
+    _lastLiveCheckAt = Date.now();
     try {
       const resp = await fetch(baseUrl + "?chk=" + Date.now(), { method: "HEAD", cache: "no-store" });
       if (!resp.ok) return;
@@ -2898,15 +2996,15 @@
   if (audio) {
     audio.addEventListener("loadedmetadata", () => {
       const b = (audio.src || "").split("?")[0];
-      if (b && b !== _liveAudioBase && b.endsWith(".mp3")) {
+      if (b && b !== _liveAudioBase && (b.endsWith(".mp3") || b.endsWith(".ogg"))) {
         _liveAudioBase = "";
         _liveAudioSig = "";
-        _checkLiveEpisodeUpdate();
+        _checkLiveEpisodeUpdate(true);
       }
     });
-    setInterval(_checkLiveEpisodeUpdate, 45000);
+    setInterval(() => _checkLiveEpisodeUpdate(false), 45000);
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) _checkLiveEpisodeUpdate();
+      if (!document.hidden) _checkLiveEpisodeUpdate(false);
     });
   }
 

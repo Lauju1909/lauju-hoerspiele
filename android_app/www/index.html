@@ -146,6 +146,18 @@
         <ul id="offline-ep-list" class="chapter-list" aria-label="Offline gespeicherte Folgen einzeln löschen" style="margin-top:0.6rem;"></ul>
       </div>
 
+      <div class="settings-group" role="group" aria-label="Datensparmodus für mobile Daten">
+        <h3>Datensparmodus (Mobile Daten sparen)</h3>
+        <label for="data-saver-select">Qualität &amp; Datenverbrauch:
+          <select id="data-saver-select">
+            <option value="auto" selected>Automatisch bei mobilen Daten sparen (~80 % weniger Daten, Opus)</option>
+            <option value="on">Immer sparen (~80 % weniger Daten, auch im WLAN)</option>
+            <option value="off">Immer volle MP3-Qualität (höherer Datenverbrauch)</option>
+          </select>
+        </label>
+        <p id="data-saver-status" class="muted">Erkennt Mobilfunk automatisch und schaltet auf sparsame Opus-Streams um.</p>
+      </div>
+
       <div class="settings-group" role="group" aria-label="Farb-Design und Farbenblind-Modus">
         <h3>Farb-Design &amp; Farbenblind-Unterstützung</h3>
         <label for="theme-select">Farbschema wählen:
